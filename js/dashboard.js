@@ -3,9 +3,18 @@
  */
 const DashboardManager = (() => {
   const AUTH_KEY = 'dulur_keswa_admin_auth';
+  const PASS_HASH_KEY = 'dulur_keswa_pass_hash';
   const ADMIN_USER = 'admin';
-  const ADMIN_PASS = 'NURDIN123';
+  const DEFAULT_PASS_HASH = 'c6ed0eae583e9e0b1d96fd6bd22cfdc9b9bff7d0bdfa0972d4ddd38055c32d6c';
   const TELAGASARI_CENTER = [-6.3333, 107.4000];
+
+  async function sha256(text) {
+    const data = new TextEncoder().encode(text);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
 
   let map = null;
   let markersLayer = null;
@@ -453,17 +462,20 @@ const DashboardManager = (() => {
       eyeClosed.classList.toggle('hidden', !isHidden);
     });
 
-    loginForm.addEventListener('submit', (e) => {
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const user = document.getElementById('admin-username').value.trim();
       const pass = pwdInput.value;
-      if (user === ADMIN_USER && pass === ADMIN_PASS) {
+      const inputHash = await sha256(pass);
+      const expectedHash = localStorage.getItem(PASS_HASH_KEY) || DEFAULT_PASS_HASH;
+
+      if (user === ADMIN_USER && inputHash === expectedHash) {
         sessionStorage.setItem(AUTH_KEY, '1');
         loginError.classList.add('hidden');
         pwdInput.value = '';
         updateAuthUI();
       } else {
-        loginError.textContent = 'Username atau password salah. (Default: admin / NURDIN123)';
+        loginError.textContent = 'Username atau password salah.';
         loginError.classList.remove('hidden');
       }
     });
@@ -496,7 +508,22 @@ const DashboardManager = (() => {
       gasInput.value = DulurKeswaDB.getGasUrl();
       document.getElementById('gas-feedback').textContent = '';
       document.getElementById('json-feedback').textContent = '';
+      document.getElementById('pwd-feedback').textContent = '';
+      document.getElementById('new-admin-password').value = '';
       settingsModal.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-change-password').addEventListener('click', async () => {
+      const newPwd = document.getElementById('new-admin-password').value;
+      const pwdFeedback = document.getElementById('pwd-feedback');
+      if (!newPwd || newPwd.length < 6) {
+        pwdFeedback.textContent = 'Password minimal 6 karakter.';
+        return;
+      }
+      const newHash = await sha256(newPwd);
+      localStorage.setItem(PASS_HASH_KEY, newHash);
+      document.getElementById('new-admin-password').value = '';
+      pwdFeedback.textContent = 'Password baru berhasil disimpan (terenkripsi SHA-256) di perangkat ini.';
     });
     document.getElementById('btn-close-settings').addEventListener('click', () => {
       settingsModal.classList.add('hidden');
