@@ -1,0 +1,26 @@
+{
+  "name": "DULUR KESWA - Kunjungan Kesehatan Jiwa",
+  "short_name": "DULUR KESWA",
+  "description": "Aplikasi pencatatan kunjungan rumah pasien ODGJ dengan auto-watermark kamera dan peta sebaran.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f0fdfa",
+  "theme_color": "#0d9488",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

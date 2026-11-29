@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d9488" />
+  <meta name="description" content="DULUR KESWA - Data Kunjungan Lapangan & Urusan Kesehatan Jiwa" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>DULUR KESWA | Kunjungan Kesehatan Jiwa</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            tosca: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              200: '#99f6e4',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59'
+            },
+            medblue: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- APP SHELL (Hidden when printing) -->
+  <div id="app-shell" class="flex-1 flex flex-col max-w-4xl w-full mx-auto bg-white sm:shadow-xl sm:my-4 sm:rounded-2xl overflow-hidden border border-slate-100">
+
+    <!-- HEADER -->
+    <header class="bg-gradient-to-r from-tosca-600 via-teal-600 to-medblue-600 text-white px-4 py-4 sm:px-6 shadow-md">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-white/95 shadow-sm flex items-center justify-center shrink-0">
+            <svg class="w-7 h-7 text-tosca-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">DULUR KESWA</h1>
+            <p class="text-xs sm:text-sm text-teal-50/95 font-medium leading-snug">Data Kunjungan Lapangan &amp; Urusan Kesehatan Jiwa</p>
+          </div>
+        </div>
+        <button id="btn-install-pwa" type="button" class="hidden text-xs font-semibold bg-white/20 hover:bg-white/30 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-white/30 transition shrink-0">
+          + Install App
+        </button>
+      </div>
+
+      <!-- NAVIGATION TABS -->
+      <nav class="mt-4 grid grid-cols-2 gap-2 bg-black/15 p-1 rounded-xl" role="tablist">
+        <button id="tab-btn-input" type="button" role="tab" aria-selected="true"
+          class="tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition bg-white text-tosca-700 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+          <span>Input Kunjungan</span>
+        </button>
+        <button id="tab-btn-dashboard" type="button" role="tab" aria-selected="false"
+          class="tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition text-white/90 hover:bg-white/10">
+          <svg id="tab-lock-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <span>Dashboard &amp; Peta</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 p-4 sm:p-6 bg-slate-50/60">
+
+      <!-- ==================== TAB 1: FORM INPUT KUNJUNGAN ==================== -->
+      <section id="tab-panel-input" class="tab-panel space-y-5">
+        <form id="visit-form" class="space-y-5" novalidate>
+
+          <!-- Card 1: Metadata Kunjungan (Editable) -->
+          <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-teal-100/80 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h2 class="text-sm sm:text-base font-bold text-tosca-800 flex items-center gap-2">
+                <span class="w-2 h-5 rounded-full bg-gradient-to-b from-tosca-500 to-medblue-500"></span>
+                Metadata Kunjungan (Dapat Diedit)
+              </h2>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-tosca-50 text-tosca-700 border border-tosca-200">Fleksibel</span>
+            </div>
+
+            <!-- Nama Instansi -->
+            <div>
+              <label for="instansi" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                Nama Instansi <span class="text-rose-500">*</span>
+              </label>
+              <input type="text" id="instansi" name="instansi" required
+                value="UPTD Puskesmas Telagasari"
+                placeholder="Masukkan nama instansi/puskesmas"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-tosca-500 focus:border-tosca-500 text-sm font-medium outline-none transition" />
+            </div>
+
+            <!-- Nama Petugas -->
+            <div>
+              <label for="petugas" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                Nama Petugas <span class="text-rose-500">*</span>
+              </label>
+              <input type="text" id="petugas" name="petugas" list="petugas-list" required
+                value="Nurdin, A.Md.Kep., SKM."
+                placeholder="Ketik atau pilih nama petugas"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-tosca-500 focus:border-tosca-500 text-sm font-medium outline-none transition" />
+              <datalist id="petugas-list">
+                <option value="Nurdin, A.Md.Kep., SKM."></option>
+                <option value="dr. Bubun Bunyamin"></option>
+                <option value="Neng Andin"></option>
+                <option value="Teh Pepy"></option>
+              </datalist>
+              <!-- Quick-select chips for mobile -->
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                <button type="button" class="petugas-chip text-xs px-2.5 py-1 rounded-lg bg-teal-50 text-tosca-700 border border-teal-200 hover:bg-teal-100 font-medium transition" data-value="Nurdin, A.Md.Kep., SKM.">Nurdin, A.Md.Kep., SKM.</button>
+                <button type="button" class="petugas-chip text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 hover:bg-teal-50 hover:text-tosca-700 font-medium transition" data-value="dr. Bubun Bunyamin">dr. Bubun Bunyamin</button>
+                <button type="button" class="petugas-chip text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 hover:bg-teal-50 hover:text-tosca-700 font-medium transition" data-value="Neng Andin">Neng Andin</button>
+                <button type="button" class="petugas-chip text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 hover:bg-teal-50 hover:text-tosca-700 font-medium transition" data-value="Teh Pepy">Teh Pepy</button>
+              </div>
+            </div>
+
+            <!-- Tanggal & Jam Kunjungan -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="waktu-kunjungan" class="block text-xs font-bold text-slate-600 uppercase tracking-wider">
+                  Tanggal &amp; Jam Kunjungan (WIB) <span class="text-rose-500">*</span>
+                </label>
+                <button type="button" id="btn-now-time" class="text-[11px] font-semibold text-medblue-600 hover:text-medblue-700 underline">
+                  Set Waktu Sekarang
+                </button>
+              </div>
+              <input type="datetime-local" id="waktu-kunjungan" name="waktuKunjungan" required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-tosca-500 focus:border-tosca-500 text-sm font-medium outline-none transition" />
+              <p class="mt-1 text-[11px] text-slate-500">Otomatis terisi waktu saat ini. Dapat diubah manual untuk penyesuaian tanggal laporan.</p>
+            </div>
+          </div>
+
+          <!-- Card 2: Data Pasien & Kondisi -->
+          <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-teal-100/80 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h2 class="text-sm sm:text-base font-bold text-tosca-800 flex items-center gap-2">
+                <span class="w-2 h-5 rounded-full bg-gradient-to-b from-tosca-500 to-medblue-500"></span>
+                Data Pasien &amp; Hasil Kunjungan
+              </h2>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="nama-pasien" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                  Nama / Inisial Pasien <span class="text-rose-500">*</span>
+                </label>
+                <input type="text" id="nama-pasien" name="namaPasien" required
+                  placeholder="Contoh: Tn. A / Sdr. Budi"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-tosca-500 focus:border-tosca-500 text-sm font-medium outline-none transition" />
+              </div>
+
+              <div>
+                <label for="nik-pasien" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                  NIK <span class="text-slate-400 font-normal">(Opsional)</span>
+                </label>
+                <input type="text" id="nik-pasien" name="nik" inputmode="numeric" maxlength="16"
+                  placeholder="16 digit NIK (jika ada)"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-tosca-500 focus:border-tosca-500 text-sm font-medium outline-none transition" />
+              </div>
+            </div>
+
+            <!-- Desa -->
+            <div>
+              <label for="desa" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                Desa (Kecamatan Telagasari) <span class="text-rose-500">*</span>
+              </label>
+              <select id="desa" name="desa" required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-tosca-500 focus:border-tosca-500 text-sm font-medium outline-none transition">
+                <option value="">-- Pilih Desa --</option>
+                <option value="Telagasari">Telagasari</option>
+                <option value="Talagamulya">Talagamulya</option>
+                <option value="Pasirtalaga">Pasirtalaga</option>
+                <option value="Cariumulya">Cariumulya</option>
+                <option value="Pasirmukti">Pasirmukti</option>
+                <option value="Kalibuaya">Kalibuaya</option>
+                <option value="Pasirkamuning">Pasirkamuning</option>
+                <option value="Kalijaya">Kalijaya</option>
+                <option value="Kalisari">Kalisari</option>
+                <option value="Cadaskertajaya">Cadaskertajaya</option>
+                <option value="Cilewo">Cilewo</option>
+                <option value="Ciwulan">Ciwulan</option>
+                <option value="Linggarsari">Linggarsari</option>
+                <option value="Pulosari">Pulosari</option>
+                <option value="Lainnya">Lainnya (Ketik Manual)</option>
+              </select>
+
+              <div id="desa-lainnya-wrap" class="hidden mt-2.5">
+                <input type="text" id="desa-lainnya" name="desaLainnya"
+                  placeholder="Ketik nama desa/kelurahan lainnya..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-teal-300 bg-teal-50/30 focus:bg-white focus:ring-2 focus:ring-tosca-500 text-sm font-medium outline-none transition" />
+              </div>
+            </div>
+
+            <!-- Status Kepatuhan Obat -->
+            <div>
+              <span class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
+                Status Kepatuhan Obat <span class="text-rose-500">*</span>
+              </span>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <input type="radio" name="kepatuhanObat" id="obat-teratur" value="Minum Obat Teratur" class="hidden pill-radio" checked />
+                  <label for="obat-teratur" class="block text-center text-xs sm:text-sm font-semibold py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 cursor-pointer transition">
+                    Minum Obat Teratur
+                  </label>
+                </div>
+                <div>
+                  <input type="radio" name="kepatuhanObat" id="obat-putus" value="Putus Obat" class="hidden pill-radio-danger" />
+                  <label for="obat-putus" class="block text-center text-xs sm:text-sm font-semibold py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 cursor-pointer transition">
+                    Putus Obat
+                  </label>
+                </div>
+                <div>
+                  <input type="radio" name="kepatuhanObat" id="obat-injeksi" value="Jadwal Injeksi/Suntik" class="hidden pill-radio" />
+                  <label for="obat-injeksi" class="block text-center text-xs sm:text-sm font-semibold py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 cursor-pointer transition">
+                    Jadwal Injeksi/Suntik
+                  </label>
+                </div>
+                <div>
+                  <input type="radio" name="kepatuhanObat" id="obat-rujuk" value="Rujuk RSJ" class="hidden pill-radio-warn" />
+                  <label for="obat-rujuk" class="block text-center text-xs sm:text-sm font-semibold py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 cursor-pointer transition">
+                    Rujuk RSJ
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Kondisi Pasien -->
+            <div>
+              <span class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
+                Kondisi Pasien Saat Kunjungan <span class="text-rose-500">*</span>
+              </span>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
+                  <input type="radio" name="kondisiPasien" id="kondisi-tenang" value="Tenang / Kooperatif" class="hidden pill-radio" checked />
+                  <label for="kondisi-tenang" class="block text-center text-xs sm:text-sm font-semibold py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 cursor-pointer transition">
+                    Tenang / Kooperatif
+                  </label>
+                </div>
+                <div>
+                  <input type="radio" name="kondisiPasien" id="kondisi-gelisah" value="Gelisah / Kambuh" class="hidden pill-radio-warn" />
+                  <label for="kondisi-gelisah" class="block text-center text-xs sm:text-sm font-semibold py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 cursor-pointer transition">
+                    Gelisah / Kambuh
+                  </label>
+                </div>
+                <div>
+                  <input type="radio" name="kondisiPasien" id="kondisi-pasung" value="Pasung / Terlantar" class="hidden pill-radio-danger" />
+                  <label for="kondisi-pasung" class="block text-center text-xs sm:text-sm font-semibold py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 cursor-pointer transition">
+                    Pasung / Terlantar
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Catatan -->
+            <div>
+              <label for="catatan" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                Catatan Kunjungan &amp; Edukasi Keluarga
+              </label>
+              <textarea id="catatan" name="catatan" rows="3"
+                placeholder="Tuliskan hasil observasi, keluhan, edukasi keluarga, atau rencana tindak lanjut..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-tosca-500 focus:border-tosca-500 text-sm outline-none transition"></textarea>
+            </div>
+          </div>
+
+          <!-- Card 3: Kamera, GPS & Live Auto-Watermark -->
+          <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-teal-100/80 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h2 class="text-sm sm:text-base font-bold text-tosca-800 flex items-center gap-2">
+                <span class="w-2 h-5 rounded-full bg-gradient-to-b from-tosca-500 to-medblue-500"></span>
+                Dokumentasi Foto &amp; Koordinat GPS
+              </h2>
+              <span id="gps-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                Mencari GPS...
+              </span>
+            </div>
+
+            <!-- GPS Manual / Auto Coordinates -->
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-600">Titik Koordinat (Dapat Diedit Manual)</span>
+                <button type="button" id="btn-refresh-gps" class="text-xs font-semibold text-tosca-700 hover:text-tosca-800 flex items-center gap-1 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  Ambil GPS
+                </button>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label for="latitude" class="block text-[11px] font-semibold text-slate-500 mb-1">Latitude</label>
+                  <input type="text" id="latitude" name="latitude" placeholder="-6.333300"
+                    class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:ring-2 focus:ring-tosca-500 outline-none" />
+                </div>
+                <div>
+                  <label for="longitude" class="block text-[11px] font-semibold text-slate-500 mb-1">Longitude</label>
+                  <input type="text" id="longitude" name="longitude" placeholder="107.400000"
+                    class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:ring-2 focus:ring-tosca-500 outline-none" />
+                </div>
+              </div>
+              <p id="gps-message" class="text-[11px] text-slate-500 hidden"></p>
+            </div>
+
+            <!-- Camera & Gallery Buttons -->
+            <input type="file" id="input-camera" accept="image/*" capture="environment" class="hidden" />
+            <input type="file" id="input-gallery" accept="image/*" class="hidden" />
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button type="button" id="btn-open-camera"
+                class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-tosca-600 to-medblue-600 text-white font-bold text-sm shadow-md hover:opacity-95 active:scale-[0.99] transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                Ambil Foto Dokumentasi
+              </button>
+
+              <button type="button" id="btn-open-gallery"
+                class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-teal-50 text-tosca-800 border border-teal-200 font-bold text-sm hover:bg-teal-100 active:scale-[0.99] transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                Pilih dari Galeri
+              </button>
+            </div>
+
+            <p id="camera-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3"></p>
+
+            <!-- Opsi Watermark (Geotag Settings) -->
+            <div class="bg-teal-50/50 rounded-xl p-3 border border-teal-100 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-tosca-800 flex items-center gap-1.5">
+                  <svg class="w-4 h-4 text-tosca-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+                  </svg>
+                  Opsi Tampilan Watermark (Geotag)
+                </span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-lg border border-slate-200 cursor-pointer">
+                  <input type="checkbox" id="wm-show-map" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
+                  <span class="font-medium text-slate-700">Peta Mini (OSM)</span>
+                </label>
+                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-lg border border-slate-200 cursor-pointer">
+                  <input type="checkbox" id="wm-show-address" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
+                  <span class="font-medium text-slate-700">Lokasi / Desa</span>
+                </label>
+                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-lg border border-slate-200 cursor-pointer">
+                  <input type="checkbox" id="wm-show-status" class="rounded text-tosca-600 focus:ring-tosca-500" />
+                  <span class="font-medium text-slate-700">Status &amp; Kondisi</span>
+                </label>
+                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-lg border border-slate-200 cursor-pointer">
+                  <input type="checkbox" id="wm-show-compass" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
+                  <span class="font-medium text-slate-700">Badge Geotag</span>
+                </label>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label for="wm-position" class="block text-[11px] font-semibold text-slate-500 mb-1">Posisi Watermark</label>
+                  <select id="wm-position" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-tosca-500">
+                    <option value="bottom-left" selected>Kiri Bawah</option>
+                    <option value="bottom-right">Kanan Bawah</option>
+                    <option value="top-left">Kiri Atas</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="wm-opacity" class="block text-[11px] font-semibold text-slate-500 mb-1">Latar Kotak</label>
+                  <select id="wm-opacity" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-tosca-500">
+                    <option value="0.74" selected>Semi-Transparan (75%)</option>
+                    <option value="0.90">Pekat (90%)</option>
+                    <option value="0.50">Tipis (50%)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Watermark Preview -->
+            <div id="photo-preview-wrap" class="hidden space-y-3 pt-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-tosca-700 flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  Live Watermark Aktif (Otomatis ikut input terbaru)
+                </span>
+                <button type="button" id="btn-remove-photo" class="text-xs font-semibold text-rose-600 hover:underline">
+                  Hapus Foto
+                </button>
+              </div>
+              <canvas id="watermark-canvas" class="w-full rounded-xl shadow-md border border-slate-200 bg-slate-900"></canvas>
+              <button type="button" id="btn-download-photo"
+                class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-medblue-50 text-medblue-700 border border-medblue-200 font-bold text-xs sm:text-sm hover:bg-medblue-100 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Unduh Foto Watermark
+              </button>
+            </div>
+          </div>
+
+          <!-- Submit Button -->
+          <div class="pt-1">
+            <button type="submit" id="btn-submit-visit"
+              class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-tosca-600 to-medblue-600 text-white font-extrabold text-base shadow-lg shadow-teal-600/25 hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              Simpan Data Kunjungan
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ==================== TAB 2: DASHBOARD & PETA ==================== -->
+      <section id="tab-panel-dashboard" class="tab-panel hidden space-y-5">
+
+        <!-- ADMIN LOGIN GATE -->
+        <div id="admin-login-view" class="max-w-md mx-auto bg-white rounded-2xl p-6 shadow-sm border border-teal-100 my-4">
+          <div class="text-center mb-5">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-tosca-50 to-medblue-50 border border-teal-200 flex items-center justify-center text-tosca-700 mb-3">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
+            </div>
+            <h2 class="text-lg font-extrabold text-slate-800">Login Admin Dashboard</h2>
+            <p class="text-xs text-slate-500 mt-1">Akses peta sebaran, statistik, dan ekspor laporan kunjungan.</p>
+          </div>
+
+          <form id="admin-login-form" class="space-y-4">
+            <div>
+              <label for="admin-username" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Username</label>
+              <input type="text" id="admin-username" autocomplete="username" required
+                placeholder="admin"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-tosca-500 text-sm outline-none" />
+            </div>
+
+            <div>
+              <label for="admin-password" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Password</label>
+              <div class="relative">
+                <input type="password" id="admin-password" autocomplete="current-password" required
+                  placeholder="Masukkan password"
+                  class="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-tosca-500 text-sm outline-none" />
+                <button type="button" id="toggle-password" aria-label="Lihat/Sembunyikan Password"
+                  class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-tosca-600">
+                  <svg id="eye-icon-open" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                  <svg id="eye-icon-closed" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <p id="login-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg p-2.5 text-center font-medium"></p>
+
+            <button type="submit"
+              class="w-full py-3 rounded-xl bg-gradient-to-r from-tosca-600 to-medblue-600 text-white font-bold text-sm shadow-md hover:opacity-95 transition">
+              Masuk Dashboard
+            </button>
+          </form>
+        </div>
+
+        <!-- AUTHENTICATED DASHBOARD -->
+        <div id="admin-dashboard-view" class="hidden space-y-5">
+
+          <!-- Admin Action Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-3.5 rounded-2xl border border-teal-100 shadow-sm">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              <span class="text-xs sm:text-sm font-bold text-slate-700">Admin Terhubung</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btn-open-settings"
+                class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                Backup &amp; Sync
+              </button>
+              <button type="button" id="btn-logout"
+                class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition">
+                Keluar
+              </button>
+            </div>
+          </div>
+
+          <!-- Stats Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white rounded-2xl p-4 border border-teal-100 shadow-sm">
+              <p class="text-[11px] font-bold text-slate-500 uppercase">Kunjungan Bulan Ini</p>
+              <p id="stat-total-month" class="text-2xl font-extrabold text-tosca-700 mt-1">0</p>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-emerald-100 shadow-sm">
+              <p class="text-[11px] font-bold text-slate-500 uppercase">Teratur Obat</p>
+              <p id="stat-teratur" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-rose-100 shadow-sm">
+              <p class="text-[11px] font-bold text-slate-500 uppercase">Putus Obat</p>
+              <p id="stat-putus" class="text-2xl font-extrabold text-rose-600 mt-1">0</p>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-amber-100 shadow-sm">
+              <p class="text-[11px] font-bold text-slate-500 uppercase">Perlu Tindak Lanjut</p>
+              <p id="stat-tindak-lanjut" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+            </div>
+          </div>
+
+          <!-- Interactive Leaflet Map -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-teal-100 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-tosca-800">Peta Sebaran Kunjungan (Kec. Telagasari)</h3>
+              <span id="map-pin-count" class="text-[11px] font-semibold text-medblue-700 bg-medblue-50 px-2.5 py-0.5 rounded-full">0 Titik</span>
+            </div>
+            <div id="map" class="border border-slate-200"></div>
+          </div>
+
+          <!-- Filter & Export Bar -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-teal-100 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-tosca-800">Riwayat &amp; Filter Kunjungan</h3>
+              <button type="button" id="btn-reset-filters" class="text-xs font-semibold text-medblue-600 hover:underline">
+                Reset Filter
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label for="filter-bulan" class="block text-[11px] font-bold text-slate-500 mb-1">Bulan / Tahun</label>
+                <input type="month" id="filter-bulan"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium outline-none focus:ring-2 focus:ring-tosca-500" />
+              </div>
+              <div>
+                <label for="filter-desa" class="block text-[11px] font-bold text-slate-500 mb-1">Desa</label>
+                <select id="filter-desa"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium outline-none focus:ring-2 focus:ring-tosca-500">
+                  <option value="">Semua Desa</option>
+                </select>
+              </div>
+              <div>
+                <label for="filter-petugas" class="block text-[11px] font-bold text-slate-500 mb-1">Petugas</label>
+                <select id="filter-petugas"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium outline-none focus:ring-2 focus:ring-tosca-500">
+                  <option value="">Semua Petugas</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <button type="button" id="btn-export-csv"
+                class="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 text-white font-bold text-xs sm:text-sm hover:bg-emerald-700 transition shadow-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Export ke Excel (CSV)
+              </button>
+              <button type="button" id="btn-print-pdf"
+                class="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-medblue-600 text-white font-bold text-xs sm:text-sm hover:bg-medblue-700 transition shadow-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                Cetak Laporan PDF (Dengan Foto)
+              </button>
+            </div>
+          </div>
+
+          <!-- History Table -->
+          <div class="bg-white rounded-2xl shadow-sm border border-teal-100 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-teal-50/70 border-b border-teal-100 text-[11px] font-bold text-tosca-800 uppercase tracking-wider">
+                    <th class="py-3 px-3">Waktu</th>
+                    <th class="py-3 px-3">Pasien &amp; Desa</th>
+                    <th class="py-3 px-3">Status &amp; Kondisi</th>
+                    <th class="py-3 px-3">Petugas</th>
+                    <th class="py-3 px-3 text-center">Foto / Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="history-table-body" class="divide-y divide-slate-100 text-xs">
+                  <!-- Rendered dynamically -->
+                </tbody>
+              </table>
+            </div>
+            <div id="history-empty" class="hidden p-8 text-center text-sm text-slate-400">
+              Belum ada data kunjungan yang sesuai filter.
+            </div>
+          </div>
+
+        </div>
+      </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-white border-t border-slate-200 px-4 py-3.5 text-center text-xs text-slate-500 font-medium">
+      Dikembangkan oleh <span class="text-tosca-700 font-bold">Nurdin, A.Md.Kep., SKM.</span> | Program Kesehatan Jiwa
+    </footer>
+  </div>
+
+  <!-- ==================== MODAL: SUKSES & COUNTDOWN 10 DETIK ==================== -->
+  <div id="success-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl border border-teal-100 space-y-4">
+      <div class="w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
+        <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      </div>
+      <div>
+        <h3 class="text-lg font-extrabold text-slate-800">Kunjungan Tersimpan!</h3>
+        <p id="sync-status-msg" class="text-xs text-slate-500 mt-1">Data berhasil disimpan ke database lokal perangkat.</p>
+      </div>
+      <div class="bg-teal-50 border border-teal-200 rounded-xl p-3">
+        <p class="text-xs text-tosca-800 font-medium">
+          Form akan otomatis di-reset untuk pasien berikutnya dalam
+          <span id="countdown-seconds" class="font-extrabold text-base text-tosca-700">10</span> detik.
+        </p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button type="button" id="btn-reset-now"
+          class="py-2.5 px-3 rounded-xl bg-tosca-600 text-white font-bold text-xs hover:bg-tosca-700 transition">
+          Reset Sekarang
+        </button>
+        <button type="button" id="btn-close-success"
+          class="py-2.5 px-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs hover:bg-slate-200 transition">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PENGATURAN, BACKUP JSON & SYNC ==================== -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-teal-100 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-extrabold text-slate-800">Backup Data &amp; Sinkronisasi</h3>
+        <button type="button" id="btn-close-settings" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+      </div>
+
+      <!-- Google Apps Script Sync -->
+      <div class="space-y-2">
+        <label for="gas-url-input" class="block text-xs font-bold text-slate-600 uppercase">Google Apps Script Web App URL (Opsional)</label>
+        <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec"
+          class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:ring-2 focus:ring-tosca-500" />
+        <div class="flex gap-2">
+          <button type="button" id="btn-save-gas-url" class="flex-1 py-2 rounded-xl bg-tosca-600 text-white text-xs font-bold hover:bg-tosca-700 transition">
+            Simpan URL
+          </button>
+          <button type="button" id="btn-sync-all-gas" class="flex-1 py-2 rounded-xl bg-medblue-50 text-medblue-700 border border-medblue-200 text-xs font-bold hover:bg-medblue-100 transition">
+            Sync Semua Data
+          </button>
+        </div>
+        <p id="gas-feedback" class="text-[11px] text-slate-500"></p>
+      </div>
+
+      <hr class="border-slate-100" />
+
+      <!-- JSON Export / Import -->
+      <div class="space-y-2.5">
+        <p class="text-xs font-bold text-slate-600 uppercase">Ekspor / Impor Database Lengkap (JSON)</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="btn-export-json"
+            class="py-2.5 px-3 rounded-xl bg-teal-50 text-tosca-800 border border-teal-200 text-xs font-bold hover:bg-teal-100 transition">
+            Ekspor JSON
+          </button>
+          <label for="input-import-json"
+            class="py-2.5 px-3 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold hover:bg-slate-200 transition text-center cursor-pointer">
+            Impor JSON
+          </label>
+          <input type="file" id="input-import-json" accept="application/json,.json" class="hidden" />
+        </div>
+        <p id="json-feedback" class="text-[11px] text-slate-500"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: DETAIL KUNJUNGAN & FOTO ==================== -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h3 id="detail-title" class="text-base font-extrabold text-slate-800">Detail Kunjungan</h3>
+        <button type="button" id="btn-close-detail" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+      </div>
+      <div id="detail-body" class="space-y-3 text-xs text-slate-700"></div>
+    </div>
+  </div>
+
+  <!-- ==================== PRINT VIEW AREA (FOR PDF EXPORT) ==================== -->
+  <div id="print-report-area"></div>
+
+  <!-- SCRIPTS -->
+  <script src="./js/db.js"></script>
+  <script src="./js/watermark.js"></script>
+  <script src="./js/dashboard.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
