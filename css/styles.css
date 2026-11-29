@@ -1,0 +1,91 @@
+/* Custom styles for DULUR KESWA PWA */
+:root {
+  --teal-primary: #0d9488;
+  --blue-medical: #0284c7;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Smooth tab transitions */
+.tab-panel {
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Leaflet map container */
+#map {
+  height: 360px;
+  width: 100%;
+  border-radius: 0.75rem;
+  z-index: 10;
+}
+
+/* Custom radio pill checked state */
+.pill-radio:checked + label {
+  background: linear-gradient(135deg, #0d9488, #0284c7);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 4px 10px -2px rgba(13, 148, 136, 0.3);
+}
+
+.pill-radio-warn:checked + label {
+  background: linear-gradient(135deg, #d97706, #ea580c);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 4px 10px -2px rgba(217, 119, 6, 0.3);
+}
+
+.pill-radio-danger:checked + label {
+  background: linear-gradient(135deg, #dc2626, #be123c);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 4px 10px -2px rgba(220, 38, 38, 0.3);
+}
+
+/* Print View Styles for PDF Report */
+#print-report-area {
+  display: none;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  #app-shell,
+  .no-print {
+    display: none !important;
+  }
+
+  #print-report-area {
+    display: block !important;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+  }
+
+  .print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 14px;
+  }
+
+  .print-photo {
+    max-width: 240px;
+    max-height: 180px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+  }
+}
