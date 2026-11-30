@@ -1,11 +1,12 @@
 /**
- * WatermarkManager - Camera/Gallery, Geolocation, Mini-Map Geotag & Live-Re-rendering Canvas Watermark
+ * WatermarkManager - Camera/Gallery, Geolocation, Mini-Map Geotag, Font Scaling, Logo & Validity Code
  */
 const WatermarkManager = (() => {
   const MAX_WIDTH = 1024;
   const MAP_ZOOM = 16;
 
   let rawImage = null; // Original loaded HTMLImageElement kept in memory for live re-renders
+  let customLogoImage = null; // Optional custom logo uploaded by user
   let cachedTileKey = null;
   let cachedTileImg = null;
   let tileFailed = false;
@@ -16,6 +17,7 @@ const WatermarkManager = (() => {
       previewWrap: document.getElementById('photo-preview-wrap'),
       cameraError: document.getElementById('camera-error'),
       instansi: document.getElementById('instansi'),
+      judulKegiatan: document.getElementById('judul-kegiatan'),
       petugas: document.getElementById('petugas'),
       pasien: document.getElementById('nama-pasien'),
       waktu: document.getElementById('waktu-kunjungan'),
@@ -25,12 +27,17 @@ const WatermarkManager = (() => {
       lng: document.getElementById('longitude'),
       gpsBadge: document.getElementById('gps-badge'),
       gpsMsg: document.getElementById('gps-message'),
+      fontScale: document.getElementById('wm-font-scale'),
+      fontLabel: document.getElementById('wm-font-label'),
       showMap: document.getElementById('wm-show-map'),
       showAddress: document.getElementById('wm-show-address'),
       showStatus: document.getElementById('wm-show-status'),
-      showCompass: document.getElementById('wm-show-compass'),
+      showValidity: document.getElementById('wm-show-validity'),
+      showLogo: document.getElementById('wm-show-logo'),
       wmPosition: document.getElementById('wm-position'),
-      wmOpacity: document.getElementById('wm-opacity')
+      wmOpacity: document.getElementById('wm-opacity'),
+      logoStatus: document.getElementById('wm-logo-status'),
+      btnResetLogo: document.getElementById('btn-reset-logo')
     };
   }
 
@@ -41,6 +48,28 @@ const WatermarkManager = (() => {
     const [year, month, day] = parts[0].split('-');
     const time = parts[1].slice(0, 5);
     return `${day}/${month}/${year} ${time} WIB`;
+  }
+
+  function computeValidityCode() {
+    const el = getElements();
+    const seed = [
+      (el.instansi?.value || '').trim(),
+      (el.judulKegiatan?.value || '').trim(),
+      (el.petugas?.value || '').trim(),
+      (el.pasien?.value || '').trim(),
+      (el.waktu?.value || '').trim(),
+      (el.lat?.value || '').trim(),
+      (el.lng?.value || '').trim()
+    ].join('|');
+
+    // FNV-1a 32-bit hash -> 8 hex chars
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < seed.length; i++) {
+      hash ^= seed.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    const hex = (hash >>> 0).toString(16).toUpperCase().padStart(8, '0');
+    return `DK-${hex}`;
   }
 
   function latLngToTileInfo(lat, lng, zoom) {
@@ -157,6 +186,33 @@ const WatermarkManager = (() => {
     reader.readAsDataURL(file);
   }
 
+  function handleCustomLogoSelect(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const { logoStatus, btnResetLogo } = getElements();
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        customLogoImage = img;
+        if (logoStatus) logoStatus.textContent = `Custom: ${file.name}`;
+        if (btnResetLogo) btnResetLogo.classList.remove('hidden');
+        renderWatermark();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function resetCustomLogo() {
+    customLogoImage = null;
+    const { logoStatus, btnResetLogo } = getElements();
+    if (logoStatus) logoStatus.textContent = 'Logo Default DULUR KESWA';
+    if (btnResetLogo) btnResetLogo.classList.add('hidden');
+    const logoInput = document.getElementById('wm-custom-logo');
+    if (logoInput) logoInput.value = '';
+    renderWatermark();
+  }
+
   function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -178,20 +234,16 @@ const WatermarkManager = (() => {
 
     if (cachedTileImg && !Number.isNaN(latNum) && !Number.isNaN(lngNum)) {
       const { fracX, fracY } = latLngToTileInfo(latNum, lngNum, MAP_ZOOM);
-      // Draw OSM tile centered on pin if possible, or draw full tile and place pin at (fracX, fracY)
       ctx.drawImage(cachedTileImg, x, y, size, size);
 
-      // Pin coordinates inside mini-map
       const pinX = x + fracX * size;
       const pinY = y + fracY * size;
 
-      // Accuracy halo
       ctx.fillStyle = 'rgba(20, 184, 166, 0.28)';
       ctx.beginPath();
       ctx.arc(pinX, pinY, Math.max(8, size * 0.14), 0, Math.PI * 2);
       ctx.fill();
 
-      // Red GPS pin dot
       ctx.fillStyle = '#ef4444';
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2;
@@ -200,7 +252,6 @@ const WatermarkManager = (() => {
       ctx.fill();
       ctx.stroke();
     } else {
-      // Offline / No-GPS radar fallback
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(x, y, size, size);
       ctx.strokeStyle = 'rgba(94, 234, 212, 0.2)';
@@ -240,12 +291,119 @@ const WatermarkManager = (() => {
 
     ctx.restore();
 
-    // Mini-map border
     ctx.save();
     drawRoundedRect(ctx, x, y, size, size, 8);
     ctx.strokeStyle = 'rgba(94, 234, 212, 0.55)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawLogoBadge(ctx, targetW, margin, position, opacity) {
+    const badgeSize = Math.max(40, Math.round(targetW * 0.075));
+    const pad = Math.round(badgeSize * 0.16);
+    const labelFontSize = Math.max(10, Math.round(targetW * 0.017));
+
+    ctx.font = `800 ${labelFontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+    const brandText = 'DULUR KESWA';
+    const textW = ctx.measureText(brandText).width;
+    const pillW = badgeSize + pad * 2 + textW + 8;
+    const pillH = badgeSize + pad;
+
+    // Place logo at top-right unless watermark is top-left -> still top-right!
+    const x = targetW - margin - pillW;
+    const y = margin;
+
+    ctx.save();
+    ctx.fillStyle = `rgba(15, 23, 42, ${Math.min(0.85, opacity + 0.05)})`;
+    drawRoundedRect(ctx, x, y, pillW, pillH, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(94, 234, 212, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const iconX = x + pad;
+    const iconY = y + Math.round(pad / 2);
+
+    if (customLogoImage) {
+      drawRoundedRect(ctx, iconX, iconY, badgeSize, badgeSize, 7);
+      ctx.clip();
+      ctx.drawImage(customLogoImage, iconX, iconY, badgeSize, badgeSize);
+    } else {
+      // Built-in Default DULUR KESWA Logo (teal-blue badge + white medical cross)
+      const grad = ctx.createLinearGradient(iconX, iconY, iconX + badgeSize, iconY + badgeSize);
+      grad.addColorStop(0, '#0d9488');
+      grad.addColorStop(1, '#0284c7');
+      ctx.fillStyle = grad;
+      drawRoundedRect(ctx, iconX, iconY, badgeSize, badgeSize, 8);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      const armLen = Math.round(badgeSize * 0.54);
+      const armThick = Math.max(3, Math.round(badgeSize * 0.18));
+      const cx = iconX + badgeSize / 2;
+      const cy = iconY + badgeSize / 2;
+      ctx.fillRect(cx - armLen / 2, cy - armThick / 2, armLen, armThick);
+      ctx.fillRect(cx - armThick / 2, cy - armLen / 2, armThick, armLen);
+    }
+
+    ctx.restore();
+
+    ctx.save();
+    ctx.font = `800 ${labelFontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+    ctx.fillStyle = '#5eead4';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(brandText, iconX + badgeSize + 8, y + pillH / 2);
+    ctx.restore();
+  }
+
+  function drawValiditySideStrip(ctx, targetW, targetH, margin, validityCode, opacity) {
+    // Sleek verification matrix + vertical validity code along the right edge of the photo
+    const stripW = Math.max(24, Math.round(targetW * 0.036));
+    const qrSize = stripW - 6;
+    const fontSize = Math.max(9, Math.round(targetW * 0.014));
+    const label = `VALID: ${validityCode} • DULUR KESWA`;
+
+    ctx.save();
+    ctx.font = `700 ${fontSize}px monospace`;
+    const textLen = ctx.measureText(label).width;
+    const stripH = textLen + qrSize + 24;
+    const x = targetW - margin - stripW;
+    // Center vertically on the right edge so it doesn't collide with top-right logo or bottom-right watermark
+    const y = Math.max(margin + 60, Math.round((targetH - stripH) / 2));
+
+    ctx.fillStyle = `rgba(15, 23, 42, ${Math.min(0.82, opacity)})`;
+    drawRoundedRect(ctx, x, y, stripW, stripH, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(94, 234, 212, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Draw mini deterministic 4x4 verification matrix at top of strip
+    const cell = Math.floor(qrSize / 4);
+    const qrX = x + Math.round((stripW - cell * 4) / 2);
+    const qrY = y + 6;
+    let seedNum = 0;
+    for (let i = 0; i < validityCode.length; i++) {
+      seedNum += validityCode.charCodeAt(i) * (i + 1);
+    }
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const bit = ((seedNum >> ((r * 4 + c) % 16)) ^ (r + c)) & 1;
+        ctx.fillStyle = bit ? '#5eead4' : 'rgba(255,255,255,0.18)';
+        ctx.fillRect(qrX + c * cell, qrY + r * cell, cell - 1, cell - 1);
+      }
+    }
+
+    // Draw rotated vertical text
+    ctx.translate(x + stripW / 2, y + qrSize + 14);
+    ctx.rotate(Math.PI / 2);
+    ctx.font = `700 ${fontSize}px monospace`;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(label, 0, 0);
     ctx.restore();
   }
 
@@ -255,7 +413,6 @@ const WatermarkManager = (() => {
     const { canvas } = el;
     const ctx = canvas.getContext('2d');
 
-    // Scale to max width 1024px while keeping aspect ratio
     let targetW = rawImage.naturalWidth || rawImage.width;
     let targetH = rawImage.naturalHeight || rawImage.height;
     if (targetW > MAX_WIDTH) {
@@ -267,12 +424,13 @@ const WatermarkManager = (() => {
     canvas.width = targetW;
     canvas.height = targetH;
 
-    // 1. Draw clean base photo from rawImage
+    // 1. Base photo
     ctx.clearRect(0, 0, targetW, targetH);
     ctx.drawImage(rawImage, 0, 0, targetW, targetH);
 
-    // 2. Read dynamic form values & geotag options
+    // 2. Read dynamic inputs & options
     const valInstansi = (el.instansi.value || '').trim() || 'UPTD Puskesmas Telagasari';
+    const valJudul = (el.judulKegiatan?.value || '').trim() || 'Kunjungan Rumah Pasien ODGJ';
     const valPetugas = (el.petugas.value || '').trim() || '-';
     const valPasien = (el.pasien.value || '').trim() || '-';
     const valWaktu = formatDateTimeWIB(el.waktu.value);
@@ -289,89 +447,102 @@ const WatermarkManager = (() => {
       valDesa = el.desaLainnya.value.trim();
     }
 
+    const fontScale = el.fontScale ? parseFloat(el.fontScale.value) || 1 : 1;
+    if (el.fontLabel) {
+      el.fontLabel.textContent = `${Math.round(fontScale * 100)}%`;
+    }
+
     const showMap = el.showMap ? el.showMap.checked : true;
     const showAddress = el.showAddress ? el.showAddress.checked : true;
     const showStatus = el.showStatus ? el.showStatus.checked : false;
-    const showBadge = el.showCompass ? el.showCompass.checked : true;
+    const showValidity = el.showValidity ? el.showValidity.checked : true;
+    const showLogo = el.showLogo ? el.showLogo.checked : true;
     const position = el.wmPosition ? el.wmPosition.value : 'bottom-left';
     const opacity = el.wmOpacity ? parseFloat(el.wmOpacity.value) || 0.74 : 0.74;
+    const validityCode = computeValidityCode();
 
     if (showMap && hasCoords) {
       ensureMiniMapTile(latNum, lngNum);
     }
 
     // 3. Build dynamic watermark lines
-    const headerPrefix = showBadge ? '📍 DULUR KESWA' : 'DULUR KESWA';
     const lines = [
-      `${headerPrefix} | ${valInstansi}`,
-      `Petugas: ${valPetugas} | Pasien: ${valPasien}`,
-      `Waktu: ${valWaktu}`,
-      `Koordinat: ${valKoordinat}`
+      { text: `DULUR KESWA | ${valInstansi}`, style: 'header' },
+      { text: `Kegiatan: ${valJudul}`, style: 'title' },
+      { text: `Petugas: ${valPetugas} | Pasien: ${valPasien}`, style: 'normal' },
+      { text: `Waktu: ${valWaktu}`, style: 'normal' },
+      { text: `Koordinat: ${valKoordinat}`, style: 'normal' }
     ];
 
     if (showAddress && valDesa) {
-      lines.push(`Lokasi: Desa ${valDesa}, Kec. Telagasari`);
+      lines.push({ text: `Lokasi: Desa ${valDesa}, Kec. Telagasari`, style: 'normal' });
     }
 
     if (showStatus) {
       const obat = document.querySelector('input[name="kepatuhanObat"]:checked')?.value || '';
       const kondisi = document.querySelector('input[name="kondisiPasien"]:checked')?.value || '';
       if (obat || kondisi) {
-        lines.push(`Status: ${obat} | ${kondisi}`);
+        lines.push({ text: `Status: ${obat} | ${kondisi}`, style: 'normal' });
       }
     }
 
-    // 4. Calculate responsive box, mini-map & typography
-    const fontSize = Math.max(12, Math.round(targetW * 0.021));
-    const lineHeight = Math.round(fontSize * 1.42);
-    const padX = Math.round(fontSize * 1.0);
-    const padY = Math.round(fontSize * 0.8);
+    if (showValidity) {
+      lines.push({ text: `Kode Validitas: ${validityCode}`, style: 'muted' });
+    }
+
+    // 4. Scale typography & box dimensions dynamically based on fontScale
+    const fontSize = Math.max(9, Math.round(targetW * 0.0195 * fontScale));
+    const lineHeight = Math.round(fontSize * 1.4);
+    const padX = Math.max(10, Math.round(fontSize * 0.95));
+    const padY = Math.max(8, Math.round(fontSize * 0.75));
     const margin = Math.max(12, Math.round(targetW * 0.022));
-    const maxBoxWidth = targetW - margin * 2;
+    const sideReserve = showValidity ? Math.round(targetW * 0.045) : 0;
+    const maxBoxWidth = targetW - margin * 2 - sideReserve;
 
-    const mapSize = showMap ? Math.max(76, Math.min(116, Math.round(targetW * 0.14))) : 0;
-    const mapGap = showMap ? Math.round(fontSize * 0.85) : 0;
-    const textAreaMaxWidth = maxBoxWidth - padX * 2 - mapSize - mapGap - 8;
+    const mapSize = showMap ? Math.max(64, Math.min(130, Math.round(targetW * 0.13 * Math.min(1.25, Math.max(0.85, fontScale))))) : 0;
+    const mapGap = showMap ? Math.max(8, Math.round(fontSize * 0.8)) : 0;
+    const textAreaMaxWidth = Math.max(120, maxBoxWidth - padX * 2 - mapSize - mapGap - 8);
 
-    // Wrap lines
+    // Wrap lines cleanly inside textAreaMaxWidth
     const wrappedLines = [];
-    lines.forEach((line, idx) => {
-      const isHeader = idx === 0;
-      ctx.font = `${isHeader ? '700' : '500'} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
-      if (ctx.measureText(line).width <= textAreaMaxWidth) {
-        wrappedLines.push({ text: line, isHeader });
+    lines.forEach((lineObj) => {
+      const weight = lineObj.style === 'header' || lineObj.style === 'title' ? '700' : '500';
+      ctx.font = `${weight} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+      if (ctx.measureText(lineObj.text).width <= textAreaMaxWidth) {
+        wrappedLines.push(lineObj);
       } else {
-        const words = line.split(' ');
+        const words = lineObj.text.split(' ');
         let current = '';
         words.forEach((w) => {
           const test = current ? `${current} ${w}` : w;
           if (ctx.measureText(test).width <= textAreaMaxWidth) {
             current = test;
           } else {
-            if (current) wrappedLines.push({ text: current, isHeader });
+            if (current) wrappedLines.push({ text: current, style: lineObj.style });
             current = w;
           }
         });
-        if (current) wrappedLines.push({ text: current, isHeader });
+        if (current) wrappedLines.push({ text: current, style: lineObj.style });
       }
     });
 
     let maxTextWidth = 0;
     wrappedLines.forEach((item) => {
-      ctx.font = `${item.isHeader ? '700' : '500'} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+      const weight = item.style === 'header' || item.style === 'title' ? '700' : '500';
+      ctx.font = `${weight} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
       const w = ctx.measureText(item.text).width;
       if (w > maxTextWidth) maxTextWidth = w;
     });
 
     const textBlockH = wrappedLines.length * lineHeight - Math.round(fontSize * 0.25);
     const contentH = Math.max(mapSize, textBlockH);
-    const boxW = Math.min(maxBoxWidth, maxTextWidth + padX * 2 + mapSize + mapGap + 8);
+    const boxW = Math.min(maxBoxWidth, maxTextWidth + padX * 2 + mapSize + mapGap + 10);
     const boxH = contentH + padY * 2;
 
     let boxX = margin;
     let boxY = targetH - margin - boxH;
     if (position === 'bottom-right') {
-      boxX = targetW - margin - boxW;
+      boxX = targetW - margin - sideReserve - boxW;
       boxY = targetH - margin - boxH;
     } else if (position === 'top-left') {
       boxX = margin;
@@ -401,11 +572,30 @@ const WatermarkManager = (() => {
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     wrappedLines.forEach((item, i) => {
-      ctx.font = `${item.isHeader ? '700' : '500'} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
-      ctx.fillStyle = item.isHeader ? '#5eead4' : '#f8fafc';
+      const weight = item.style === 'header' || item.style === 'title' ? '700' : '500';
+      ctx.font = `${weight} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+      if (item.style === 'header') {
+        ctx.fillStyle = '#5eead4';
+      } else if (item.style === 'title') {
+        ctx.fillStyle = '#bae6fd';
+      } else if (item.style === 'muted') {
+        ctx.fillStyle = '#99f6e4';
+      } else {
+        ctx.fillStyle = '#f8fafc';
+      }
       ctx.fillText(item.text, textX, textStartY + i * lineHeight);
     });
     ctx.restore();
+
+    // 8. Draw Logo Badge (top-right)
+    if (showLogo) {
+      drawLogoBadge(ctx, targetW, margin, position, opacity);
+    }
+
+    // 9. Draw Validity Code Side Strip (right edge of photo)
+    if (showValidity) {
+      drawValiditySideStrip(ctx, targetW, targetH, margin, validityCode, opacity);
+    }
   }
 
   function getWatermarkedDataURL() {
@@ -414,7 +604,6 @@ const WatermarkManager = (() => {
     try {
       return canvas.toDataURL('image/jpeg', 0.82);
     } catch (err) {
-      // If external map tile ever taints canvas, fallback to re-rendering without external tile
       cachedTileImg = null;
       tileFailed = true;
       renderWatermark();
@@ -460,19 +649,31 @@ const WatermarkManager = (() => {
     const btnDownload = document.getElementById('btn-download-photo');
     const btnRemove = document.getElementById('btn-remove-photo');
 
+    const btnUploadLogo = document.getElementById('btn-upload-logo');
+    const inputCustomLogo = document.getElementById('wm-custom-logo');
+    const btnResetLogo = document.getElementById('btn-reset-logo');
+
     btnCam.addEventListener('click', () => inputCam.click());
     btnGal.addEventListener('click', () => inputGal.click());
 
     inputCam.addEventListener('change', (e) => handleFileSelect(e.target.files[0]));
     inputGal.addEventListener('change', (e) => handleFileSelect(e.target.files[0]));
 
+    if (btnUploadLogo && inputCustomLogo) {
+      btnUploadLogo.addEventListener('click', () => inputCustomLogo.click());
+      inputCustomLogo.addEventListener('change', (e) => handleCustomLogoSelect(e.target.files[0]));
+    }
+    if (btnResetLogo) {
+      btnResetLogo.addEventListener('click', resetCustomLogo);
+    }
+
     btnRefreshGps.addEventListener('click', fetchGPS);
     btnDownload.addEventListener('click', downloadPhoto);
     btnRemove.addEventListener('click', clearPhoto);
 
-    // Live re-render watermark whenever any relevant field or geotag option changes
     const liveIds = [
       'instansi',
+      'judul-kegiatan',
       'petugas',
       'nama-pasien',
       'waktu-kunjungan',
@@ -480,10 +681,12 @@ const WatermarkManager = (() => {
       'desa-lainnya',
       'latitude',
       'longitude',
+      'wm-font-scale',
       'wm-show-map',
       'wm-show-address',
       'wm-show-status',
-      'wm-show-compass',
+      'wm-show-validity',
+      'wm-show-logo',
       'wm-position',
       'wm-opacity'
     ];
@@ -505,6 +708,7 @@ const WatermarkManager = (() => {
     fetchGPS,
     renderWatermark,
     getWatermarkedDataURL,
+    computeValidityCode,
     clearPhoto,
     hasPhoto,
     formatDateTimeWIB

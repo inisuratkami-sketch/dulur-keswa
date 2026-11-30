@@ -269,11 +269,13 @@ const DashboardManager = (() => {
       ${v.photoDataUrl ? `<img src="${v.photoDataUrl}" alt="Foto Dokumentasi" class="w-full rounded-xl border border-slate-200 shadow-sm" />` : '<div class="p-4 bg-slate-100 rounded-xl text-center text-slate-400">Tidak ada foto dokumentasi</div>'}
       <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
         <div><span class="text-slate-400 block">Instansi</span><strong>${escapeHtml(v.instansi)}</strong></div>
+        <div><span class="text-slate-400 block">Judul Kegiatan</span><strong>${escapeHtml(v.judulKegiatan || '-')}</strong></div>
         <div><span class="text-slate-400 block">Petugas</span><strong>${escapeHtml(v.petugas)}</strong></div>
         <div><span class="text-slate-400 block">Waktu Kunjungan</span><strong>${escapeHtml(WatermarkManager.formatDateTimeWIB(v.waktuKunjungan))}</strong></div>
         <div><span class="text-slate-400 block">Desa</span><strong>${escapeHtml(v.desa)}</strong></div>
         <div><span class="text-slate-400 block">NIK</span><strong>${escapeHtml(v.nik || '-')}</strong></div>
         <div><span class="text-slate-400 block">Koordinat</span><strong>${escapeHtml(v.latitude && v.longitude ? `${v.latitude}, ${v.longitude}` : '-')}</strong></div>
+        <div><span class="text-slate-400 block">Kode Validitas</span><strong class="font-mono text-tosca-700">${escapeHtml(v.kodeValiditas || '-')}</strong></div>
         <div><span class="text-slate-400 block">Kepatuhan Obat</span><strong>${escapeHtml(v.kepatuhanObat)}</strong></div>
         <div><span class="text-slate-400 block">Kondisi Pasien</span><strong>${escapeHtml(v.kondisiPasien)}</strong></div>
       </div>
@@ -299,8 +301,10 @@ const DashboardManager = (() => {
 
     const headers = [
       'ID',
+      'Kode Validitas',
       'Waktu Kunjungan (WIB)',
       'Instansi',
+      'Judul Kegiatan',
       'Petugas',
       'Nama Pasien',
       'NIK',
@@ -317,8 +321,10 @@ const DashboardManager = (() => {
     const rows = filteredVisits.map((v) =>
       [
         v.id,
+        v.kodeValiditas || '',
         WatermarkManager.formatDateTimeWIB(v.waktuKunjungan),
         v.instansi,
+        v.judulKegiatan || '',
         v.petugas,
         v.namaPasien,
         v.nik || '',
@@ -365,7 +371,8 @@ const DashboardManager = (() => {
               <div style="font-weight:700; font-size:14px; color:#0f766e; margin-bottom:4px;">
                 #${idx + 1} &mdash; ${escapeHtml(v.namaPasien)} (Desa ${escapeHtml(v.desa)})
               </div>
-              <div><strong>Waktu:</strong> ${escapeHtml(WatermarkManager.formatDateTimeWIB(v.waktuKunjungan))}</div>
+              <div><strong>Waktu:</strong> ${escapeHtml(WatermarkManager.formatDateTimeWIB(v.waktuKunjungan))} ${v.kodeValiditas ? `| <strong>Validitas:</strong> ${escapeHtml(v.kodeValiditas)}` : ''}</div>
+              <div><strong>Kegiatan:</strong> ${escapeHtml(v.judulKegiatan || '-')}</div>
               <div><strong>Instansi:</strong> ${escapeHtml(v.instansi)} | <strong>Petugas:</strong> ${escapeHtml(v.petugas)}</div>
               <div><strong>NIK:</strong> ${escapeHtml(v.nik || '-')} | <strong>Koordinat:</strong> ${escapeHtml(v.latitude && v.longitude ? `${v.latitude}, ${v.longitude}` : '-')}</div>
               <div><strong>Kepatuhan Obat:</strong> ${escapeHtml(v.kepatuhanObat)} | <strong>Kondisi:</strong> ${escapeHtml(v.kondisiPasien)}</div>

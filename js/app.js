@@ -140,6 +140,7 @@
       e.preventDefault();
 
       const instansi = document.getElementById('instansi').value.trim();
+      const judulKegiatan = (document.getElementById('judul-kegiatan')?.value || '').trim();
       const petugas = document.getElementById('petugas').value.trim();
       const waktuKunjungan = document.getElementById('waktu-kunjungan').value;
       const namaPasien = document.getElementById('nama-pasien').value.trim();
@@ -149,8 +150,8 @@
         desa = desaLainnyaInput.value.trim();
       }
 
-      if (!instansi || !petugas || !waktuKunjungan || !namaPasien || !desa) {
-        alert('Mohon lengkapi field wajib: Instansi, Petugas, Waktu, Nama Pasien, dan Desa.');
+      if (!instansi || !judulKegiatan || !petugas || !waktuKunjungan || !namaPasien || !desa) {
+        alert('Mohon lengkapi field wajib: Instansi, Judul Kegiatan, Petugas, Waktu, Nama Pasien, dan Desa.');
         return;
       }
 
@@ -160,6 +161,7 @@
       const latitude = document.getElementById('latitude').value.trim();
       const longitude = document.getElementById('longitude').value.trim();
       const photoDataUrl = WatermarkManager.getWatermarkedDataURL();
+      const kodeValiditas = WatermarkManager.computeValidityCode();
 
       const submitBtn = document.getElementById('btn-submit-visit');
       submitBtn.disabled = true;
@@ -169,6 +171,7 @@
         const visit = {
           id: `DK-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           instansi,
+          judulKegiatan,
           petugas,
           waktuKunjungan,
           namaPasien,
@@ -179,6 +182,7 @@
           catatan,
           latitude,
           longitude,
+          kodeValiditas,
           photoDataUrl,
           createdAt: new Date().toISOString()
         };
