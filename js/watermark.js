@@ -358,50 +358,44 @@ const WatermarkManager = (() => {
     ctx.restore();
   }
 
-  function drawValiditySideStrip(ctx, targetW, targetH, margin, validityCode, opacity) {
-    // Sleek verification matrix + vertical validity code along the right edge of the photo
-    const stripW = Math.max(24, Math.round(targetW * 0.036));
-    const qrSize = stripW - 6;
-    const fontSize = Math.max(9, Math.round(targetW * 0.014));
-    const label = `VALID: ${validityCode} • DULUR KESWA`;
+  function drawValiditySideStrip(ctx, targetW, targetH, margin, validityCode) {
+    // Minimalist vertical validity code along the right edge: no background, no icon, small font, adaptive color
+    const fontSize = Math.max(8, Math.round(targetW * 0.012));
+    const label = validityCode;
 
     ctx.save();
-    ctx.font = `700 ${fontSize}px monospace`;
+    ctx.font = `600 ${fontSize}px monospace`;
     const textLen = ctx.measureText(label).width;
-    const stripH = textLen + qrSize + 24;
-    const x = targetW - margin - stripW;
-    // Center vertically on the right edge so it doesn't collide with top-right logo or bottom-right watermark
-    const y = Math.max(margin + 60, Math.round((targetH - stripH) / 2));
+    const x = targetW - Math.max(8, Math.round(margin * 0.65));
+    const y = Math.max(margin + 50, Math.round((targetH - textLen) / 2));
 
-    ctx.fillStyle = `rgba(15, 23, 42, ${Math.min(0.82, opacity)})`;
-    drawRoundedRect(ctx, x, y, stripW, stripH, 6);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(94, 234, 212, 0.4)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Draw mini deterministic 4x4 verification matrix at top of strip
-    const cell = Math.floor(qrSize / 4);
-    const qrX = x + Math.round((stripW - cell * 4) / 2);
-    const qrY = y + 6;
-    let seedNum = 0;
-    for (let i = 0; i < validityCode.length; i++) {
-      seedNum += validityCode.charCodeAt(i) * (i + 1);
-    }
-    for (let r = 0; r < 4; r++) {
-      for (let c = 0; c < 4; c++) {
-        const bit = ((seedNum >> ((r * 4 + c) % 16)) ^ (r + c)) & 1;
-        ctx.fillStyle = bit ? '#5eead4' : 'rgba(255,255,255,0.18)';
-        ctx.fillRect(qrX + c * cell, qrY + r * cell, cell - 1, cell - 1);
+    // Sample background brightness behind the code so font color adapts automatically
+    let isBrightBg = false;
+    try {
+      const sampleX = Math.max(0, Math.floor(x - fontSize - 2));
+      const sampleY = Math.max(0, Math.floor(y));
+      const sampleW = Math.min(targetW - sampleX, Math.ceil(fontSize + 4));
+      const sampleH = Math.min(targetH - sampleY, Math.ceil(textLen));
+      if (sampleW > 0 && sampleH > 0) {
+        const data = ctx.getImageData(sampleX, sampleY, sampleW, sampleH).data;
+        let totalLum = 0;
+        const count = data.length / 4;
+        for (let i = 0; i < data.length; i += 4) {
+          totalLum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        }
+        isBrightBg = count > 0 && totalLum / count > 140;
       }
+    } catch (_) {
+      isBrightBg = false;
     }
 
-    // Draw rotated vertical text
-    ctx.translate(x + stripW / 2, y + qrSize + 14);
+    ctx.translate(x, y);
     ctx.rotate(Math.PI / 2);
-    ctx.font = `700 ${fontSize}px monospace`;
-    ctx.fillStyle = '#e2e8f0';
-    ctx.textBaseline = 'middle';
+    ctx.font = `600 ${fontSize}px monospace`;
+    ctx.fillStyle = isBrightBg ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.88)';
+    ctx.shadowColor = isBrightBg ? 'rgba(255, 255, 255, 0.55)' : 'rgba(0, 0, 0, 0.6)';
+    ctx.shadowBlur = 2;
+    ctx.textBaseline = 'bottom';
     ctx.textAlign = 'left';
     ctx.fillText(label, 0, 0);
     ctx.restore();
@@ -496,7 +490,7 @@ const WatermarkManager = (() => {
     const padX = Math.max(10, Math.round(fontSize * 0.95));
     const padY = Math.max(8, Math.round(fontSize * 0.75));
     const margin = Math.max(12, Math.round(targetW * 0.022));
-    const sideReserve = showValidity ? Math.round(targetW * 0.045) : 0;
+    const sideReserve = showValidity ? Math.round(targetW * 0.025) : 0;
     const maxBoxWidth = targetW - margin * 2 - sideReserve;
 
     const mapSize = showMap ? Math.max(64, Math.min(130, Math.round(targetW * 0.13 * Math.min(1.25, Math.max(0.85, fontScale))))) : 0;
@@ -594,7 +588,7 @@ const WatermarkManager = (() => {
 
     // 9. Draw Validity Code Side Strip (right edge of photo)
     if (showValidity) {
-      drawValiditySideStrip(ctx, targetW, targetH, margin, validityCode, opacity);
+      drawValiditySideStrip(ctx, targetW, targetH, margin, validityCode);
     }
   }
 
