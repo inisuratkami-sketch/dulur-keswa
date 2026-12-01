@@ -275,6 +275,7 @@ const DashboardManager = (() => {
         <div><span class="text-slate-400 block">Desa</span><strong>${escapeHtml(v.desa)}</strong></div>
         <div><span class="text-slate-400 block">NIK</span><strong>${escapeHtml(v.nik || '-')}</strong></div>
         <div><span class="text-slate-400 block">Koordinat</span><strong>${escapeHtml(v.latitude && v.longitude ? `${v.latitude}, ${v.longitude}` : '-')}</strong></div>
+        <div><span class="text-slate-400 block">Alamat Peta/GPS</span><strong>${escapeHtml(v.alamatGps || '-')}</strong></div>
         <div><span class="text-slate-400 block">Kode Validitas</span><strong class="font-mono text-tosca-700">${escapeHtml(v.kodeValiditas || '-')}</strong></div>
         <div><span class="text-slate-400 block">Kepatuhan Obat</span><strong>${escapeHtml(v.kepatuhanObat)}</strong></div>
         <div><span class="text-slate-400 block">Kondisi Pasien</span><strong>${escapeHtml(v.kondisiPasien)}</strong></div>
@@ -313,6 +314,7 @@ const DashboardManager = (() => {
       'Kondisi Pasien',
       'Latitude',
       'Longitude',
+      'Alamat Peta/GPS',
       'Catatan'
     ];
 
@@ -333,6 +335,7 @@ const DashboardManager = (() => {
         v.kondisiPasien,
         v.latitude || '',
         v.longitude || '',
+        v.alamatGps || '',
         v.catatan || ''
       ]
         .map(csvCell)
@@ -375,6 +378,7 @@ const DashboardManager = (() => {
               <div><strong>Kegiatan:</strong> ${escapeHtml(v.judulKegiatan || '-')}</div>
               <div><strong>Instansi:</strong> ${escapeHtml(v.instansi)} | <strong>Petugas:</strong> ${escapeHtml(v.petugas)}</div>
               <div><strong>NIK:</strong> ${escapeHtml(v.nik || '-')} | <strong>Koordinat:</strong> ${escapeHtml(v.latitude && v.longitude ? `${v.latitude}, ${v.longitude}` : '-')}</div>
+              ${v.alamatGps ? `<div><strong>Alamat GPS:</strong> ${escapeHtml(v.alamatGps)}</div>` : ''}
               <div><strong>Kepatuhan Obat:</strong> ${escapeHtml(v.kepatuhanObat)} | <strong>Kondisi:</strong> ${escapeHtml(v.kondisiPasien)}</div>
               <div style="margin-top:4px;"><strong>Catatan:</strong> ${escapeHtml(v.catatan || '-')}</div>
             </div>

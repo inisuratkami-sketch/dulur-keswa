@@ -160,6 +160,7 @@
       const catatan = document.getElementById('catatan').value.trim();
       const latitude = document.getElementById('latitude').value.trim();
       const longitude = document.getElementById('longitude').value.trim();
+      const alamatGps = (document.getElementById('alamat-gps')?.value || '').trim();
       const photoDataUrl = WatermarkManager.getWatermarkedDataURL();
       const kodeValiditas = WatermarkManager.computeValidityCode();
 
@@ -182,6 +183,7 @@
           catatan,
           latitude,
           longitude,
+          alamatGps,
           kodeValiditas,
           photoDataUrl,
           createdAt: new Date().toISOString()

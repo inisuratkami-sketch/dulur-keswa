@@ -10,6 +10,14 @@ const WatermarkManager = (() => {
   let cachedTileKey = null;
   let cachedTileImg = null;
   let tileFailed = false;
+  let geocodeTimer = null;
+
+  // Map picker state
+  let pickerMap = null;
+  let pickerMarker = null;
+  let pickerLat = -6.3333;
+  let pickerLng = 107.4000;
+  let pickerAddress = '';
 
   function getElements() {
     return {
@@ -25,6 +33,7 @@ const WatermarkManager = (() => {
       desaLainnya: document.getElementById('desa-lainnya'),
       lat: document.getElementById('latitude'),
       lng: document.getElementById('longitude'),
+      alamatGps: document.getElementById('alamat-gps'),
       gpsBadge: document.getElementById('gps-badge'),
       gpsMsg: document.getElementById('gps-message'),
       fontScale: document.getElementById('wm-font-scale'),
@@ -33,6 +42,7 @@ const WatermarkManager = (() => {
       showAddress: document.getElementById('wm-show-address'),
       showStatus: document.getElementById('wm-show-status'),
       showValidity: document.getElementById('wm-show-validity'),
+      showPatient: document.getElementById('wm-show-patient'),
       showLogo: document.getElementById('wm-show-logo'),
       wmPosition: document.getElementById('wm-position'),
       wmOpacity: document.getElementById('wm-opacity'),
@@ -113,12 +123,106 @@ const WatermarkManager = (() => {
     img.src = `https://tile.openstreetmap.org/${MAP_ZOOM}/${tileX}/${tileY}.png`;
   }
 
+  async function reverseGeocode(latNum, lngNum) {
+    if (Number.isNaN(latNum) || Number.isNaN(lngNum)) return '';
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(latNum)}&lon=${encodeURIComponent(lngNum)}&accept-language=id`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return '';
+      const data = await res.json();
+      const a = data.address || {};
+
+      const kel = a.village || a.suburb || a.hamlet || a.neighbourhood || a.quarter || '';
+      const kec = a.subdistrict || a.city_district || a.district || a.municipality || '';
+      const kab = a.city || a.regency || a.county || a.town || a.state_district || '';
+
+      const parts = [];
+      if (kel) parts.push(kel);
+      if (kec && !parts.includes(kec)) parts.push(`Kec. ${kec.replace(/^Kecamatan\s+/i, '')}`);
+      if (kab && !parts.includes(kab)) parts.push(kab);
+
+      return parts.join(', ') || (data.display_name ? data.display_name.split(',').slice(0, 3).join(', ') : '');
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function scheduleReverseGeocode(latStr, lngStr) {
+    if (geocodeTimer) clearTimeout(geocodeTimer);
+    const latNum = parseFloat(latStr);
+    const lngNum = parseFloat(lngStr);
+    if (Number.isNaN(latNum) || Number.isNaN(lngNum)) return;
+
+    geocodeTimer = setTimeout(async () => {
+      const addr = await reverseGeocode(latNum, lngNum);
+      const { alamatGps } = getElements();
+      if (addr && alamatGps) {
+        alamatGps.value = addr;
+        renderWatermark();
+      }
+    }, 650);
+  }
+
+  async function updatePickerSelection(latNum, lngNum) {
+    pickerLat = latNum;
+    pickerLng = lngNum;
+    document.getElementById('picker-coords-label').textContent = `${latNum.toFixed(6)}, ${lngNum.toFixed(6)}`;
+    const addrLabel = document.getElementById('picker-address-label');
+    addrLabel.textContent = 'Mencari alamat kelurahan/kecamatan...';
+
+    const addr = await reverseGeocode(latNum, lngNum);
+    pickerAddress = addr;
+    addrLabel.textContent = addr || 'Alamat tidak ditemukan (koordinat tetap bisa digunakan)';
+  }
+
+  function openMapPicker() {
+    const { lat, lng } = getElements();
+    const curLat = parseFloat(lat.value);
+    const curLng = parseFloat(lng.value);
+    const startLat = !Number.isNaN(curLat) ? curLat : -6.3333;
+    const startLng = !Number.isNaN(curLng) ? curLng : 107.4000;
+
+    const modal = document.getElementById('map-picker-modal');
+    modal.classList.remove('hidden');
+
+    if (typeof L === 'undefined') {
+      document.getElementById('picker-address-label').textContent = 'Peta Leaflet tidak tersedia (periksa koneksi internet).';
+      return;
+    }
+
+    if (!pickerMap) {
+      pickerMap = L.map('picker-map').setView([startLat, startLng], 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(pickerMap);
+
+      pickerMarker = L.marker([startLat, startLng], { draggable: true }).addTo(pickerMap);
+
+      pickerMarker.on('dragend', () => {
+        const pos = pickerMarker.getLatLng();
+        updatePickerSelection(pos.lat, pos.lng);
+      });
+
+      pickerMap.on('click', (e) => {
+        pickerMarker.setLatLng(e.latlng);
+        updatePickerSelection(e.latlng.lat, e.latlng.lng);
+      });
+    } else {
+      pickerMap.setView([startLat, startLng], 15);
+      pickerMarker.setLatLng([startLat, startLng]);
+    }
+
+    setTimeout(() => pickerMap.invalidateSize(), 180);
+    updatePickerSelection(startLat, startLng);
+  }
+
   function fetchGPS() {
-    const { lat, lng, gpsBadge, gpsMsg } = getElements();
+    const { lat, lng, alamatGps, gpsBadge, gpsMsg } = getElements();
     if (!navigator.geolocation) {
       gpsBadge.textContent = 'GPS Tidak Didukung';
       gpsBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
-      gpsMsg.textContent = 'Browser tidak mendukung Geolocation. Silakan isi koordinat manual jika diperlukan.';
+      gpsMsg.textContent = 'Browser tidak mendukung Geolocation. Silakan isi koordinat manual atau pilih di peta.';
       gpsMsg.classList.remove('hidden');
       return;
     }
@@ -128,22 +232,30 @@ const WatermarkManager = (() => {
     gpsMsg.classList.add('hidden');
 
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        lat.value = pos.coords.latitude.toFixed(6);
-        lng.value = pos.coords.longitude.toFixed(6);
+      async (pos) => {
+        const latNum = pos.coords.latitude;
+        const lngNum = pos.coords.longitude;
+        lat.value = latNum.toFixed(6);
+        lng.value = lngNum.toFixed(6);
         gpsBadge.textContent = 'GPS Aktif';
         gpsBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
         gpsMsg.classList.add('hidden');
         renderWatermark();
+
+        const addr = await reverseGeocode(latNum, lngNum);
+        if (addr && alamatGps) {
+          alamatGps.value = addr;
+          renderWatermark();
+        }
       },
       (err) => {
-        let friendly = 'Izin lokasi belum aktif. Anda tetap bisa mengisi koordinat secara manual.';
+        let friendly = 'Izin lokasi belum aktif. Anda tetap bisa mengisi koordinat manual atau pilih di peta.';
         if (err.code === 1) {
-          friendly = 'Akses lokasi ditolak. Aktifkan izin lokasi di browser/HP atau isi koordinat secara manual.';
+          friendly = 'Akses lokasi ditolak. Aktifkan izin lokasi di browser/HP, isi manual, atau pilih di peta.';
         } else if (err.code === 2) {
-          friendly = 'Sinyal GPS tidak tersedia. Pastikan GPS HP aktif atau isi koordinat manual.';
+          friendly = 'Sinyal GPS tidak tersedia. Pastikan GPS HP aktif, isi manual, atau pilih di peta.';
         } else if (err.code === 3) {
-          friendly = 'Waktu pencarian GPS habis. Coba tekan "Ambil GPS" lagi atau isi manual.';
+          friendly = 'Waktu pencarian GPS habis. Coba tekan "Ambil GPS" lagi atau pilih di peta.';
         }
         gpsBadge.textContent = 'GPS Manual';
         gpsBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
@@ -450,26 +562,36 @@ const WatermarkManager = (() => {
     const showAddress = el.showAddress ? el.showAddress.checked : true;
     const showStatus = el.showStatus ? el.showStatus.checked : false;
     const showValidity = el.showValidity ? el.showValidity.checked : true;
+    const showPatient = el.showPatient ? el.showPatient.checked : true;
     const showLogo = el.showLogo ? el.showLogo.checked : true;
     const position = el.wmPosition ? el.wmPosition.value : 'bottom-left';
     const opacity = el.wmOpacity ? parseFloat(el.wmOpacity.value) || 0.74 : 0.74;
     const validityCode = computeValidityCode();
+    const valAlamatGps = (el.alamatGps?.value || '').trim();
 
     if (showMap && hasCoords) {
       ensureMiniMapTile(latNum, lngNum);
     }
 
     // 3. Build dynamic watermark lines
+    const petugasLine = showPatient
+      ? `Petugas: ${valPetugas} | Pasien: ${valPasien}`
+      : `Petugas: ${valPetugas}`;
+
     const lines = [
       { text: `DULUR KESWA | ${valInstansi}`, style: 'header' },
       { text: `Kegiatan: ${valJudul}`, style: 'title' },
-      { text: `Petugas: ${valPetugas} | Pasien: ${valPasien}`, style: 'normal' },
+      { text: petugasLine, style: 'normal' },
       { text: `Waktu: ${valWaktu}`, style: 'normal' },
       { text: `Koordinat: ${valKoordinat}`, style: 'normal' }
     ];
 
-    if (showAddress && valDesa) {
-      lines.push({ text: `Lokasi: Desa ${valDesa}, Kec. Telagasari`, style: 'normal' });
+    if (showAddress) {
+      if (valAlamatGps) {
+        lines.push({ text: `Alamat: ${valAlamatGps}`, style: 'normal' });
+      } else if (valDesa) {
+        lines.push({ text: `Lokasi: Desa ${valDesa}, Kec. Telagasari`, style: 'normal' });
+      }
     }
 
     if (showStatus) {
@@ -665,6 +787,38 @@ const WatermarkManager = (() => {
     btnDownload.addEventListener('click', downloadPhoto);
     btnRemove.addEventListener('click', clearPhoto);
 
+    // Map Picker Modal listeners
+    const btnOpenPicker = document.getElementById('btn-open-map-picker');
+    const btnClosePicker = document.getElementById('btn-close-map-picker');
+    const btnCancelPicker = document.getElementById('btn-cancel-map-picker');
+    const btnApplyPicker = document.getElementById('btn-apply-map-picker');
+    const pickerModal = document.getElementById('map-picker-modal');
+
+    if (btnOpenPicker) btnOpenPicker.addEventListener('click', openMapPicker);
+    if (btnClosePicker) btnClosePicker.addEventListener('click', () => pickerModal.classList.add('hidden'));
+    if (btnCancelPicker) btnCancelPicker.addEventListener('click', () => pickerModal.classList.add('hidden'));
+    if (btnApplyPicker) {
+      btnApplyPicker.addEventListener('click', () => {
+        const { lat, lng, alamatGps, gpsBadge } = getElements();
+        lat.value = pickerLat.toFixed(6);
+        lng.value = pickerLng.toFixed(6);
+        if (pickerAddress && alamatGps) {
+          alamatGps.value = pickerAddress;
+        }
+        gpsBadge.textContent = 'Dipilih di Peta';
+        gpsBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-medblue-100 text-medblue-700';
+        pickerModal.classList.add('hidden');
+        renderWatermark();
+      });
+    }
+
+    // Debounced reverse geocode when lat/lng edited manually
+    const latInput = document.getElementById('latitude');
+    const lngInput = document.getElementById('longitude');
+    const onManualCoords = () => scheduleReverseGeocode(latInput.value, lngInput.value);
+    if (latInput) latInput.addEventListener('change', onManualCoords);
+    if (lngInput) lngInput.addEventListener('change', onManualCoords);
+
     const liveIds = [
       'instansi',
       'judul-kegiatan',
@@ -675,11 +829,13 @@ const WatermarkManager = (() => {
       'desa-lainnya',
       'latitude',
       'longitude',
+      'alamat-gps',
       'wm-font-scale',
       'wm-show-map',
       'wm-show-address',
       'wm-show-status',
       'wm-show-validity',
+      'wm-show-patient',
       'wm-show-logo',
       'wm-position',
       'wm-opacity'
