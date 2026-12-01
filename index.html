@@ -321,16 +321,24 @@
             </div>
 
             <!-- GPS Manual / Auto Coordinates -->
-            <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-slate-600">Titik Koordinat (Dapat Diedit Manual)</span>
-                <button type="button" id="btn-refresh-gps" class="text-xs font-semibold text-tosca-700 hover:text-tosca-800 flex items-center gap-1 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
-                  Ambil GPS
-                </button>
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-600">Titik Koordinat &amp; Alamat Peta</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" id="btn-refresh-gps" class="text-xs font-semibold text-tosca-700 hover:text-tosca-800 flex items-center gap-1 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200 transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    Ambil GPS
+                  </button>
+                  <button type="button" id="btn-open-map-picker" class="text-xs font-semibold text-medblue-700 hover:text-medblue-800 flex items-center gap-1 bg-medblue-50 px-2.5 py-1 rounded-lg border border-medblue-200 transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+                    </svg>
+                    Pilih di Peta
+                  </button>
+                </div>
               </div>
               <div class="grid grid-cols-2 gap-2.5">
                 <div>
@@ -343,6 +351,11 @@
                   <input type="text" id="longitude" name="longitude" placeholder="107.400000"
                     class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:ring-2 focus:ring-tosca-500 outline-none" />
                 </div>
+              </div>
+              <div>
+                <label for="alamat-gps" class="block text-[11px] font-semibold text-slate-500 mb-1">Alamat Terdeteksi (Kelurahan/Desa, Kecamatan, Kab/Kota)</label>
+                <input type="text" id="alamat-gps" name="alamatGps" placeholder="Otomatis terisi dari GPS/Peta (dapat diedit)"
+                  class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium focus:ring-2 focus:ring-tosca-500 outline-none" />
               </div>
               <p id="gps-message" class="text-[11px] text-slate-500 hidden"></p>
             </div>
@@ -415,9 +428,13 @@
                   <input type="checkbox" id="wm-show-validity" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
                   <span class="font-medium text-slate-700">Kode Validitas</span>
                 </label>
-                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition col-span-2">
+                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
+                  <input type="checkbox" id="wm-show-patient" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
+                  <span class="font-medium text-slate-700">Nama Pasien</span>
+                </label>
+                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
                   <input type="checkbox" id="wm-show-logo" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
-                  <span class="font-medium text-slate-700">Sematkan Logo (Default: DULUR KESWA)</span>
+                  <span class="font-medium text-slate-700">Logo Watermark</span>
                 </label>
               </div>
 
@@ -782,6 +799,39 @@
         <button type="button" id="btn-close-detail" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
       </div>
       <div id="detail-body" class="space-y-3 text-xs text-slate-700"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PILIH KOORDINAT DI PETA ==================== -->
+  <div id="map-picker-modal" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-4 shadow-2xl border border-teal-100 space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-slate-800">Pilih Titik Lokasi di Peta</h3>
+          <p class="text-[11px] text-slate-500">Ketuk peta atau geser pin untuk menentukan titik kunjungan.</p>
+        </div>
+        <button type="button" id="btn-close-map-picker" class="text-slate-400 hover:text-slate-600 font-bold text-xl leading-none px-1">&times;</button>
+      </div>
+      <div id="picker-map" class="w-full h-72 sm:h-80 rounded-xl border border-slate-200 z-10"></div>
+      <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 text-xs space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-slate-600">Koordinat Dipilih:</span>
+          <span id="picker-coords-label" class="font-mono font-semibold text-tosca-700">-</span>
+        </div>
+        <div class="text-[11px] text-slate-600">
+          <span class="font-semibold">Alamat:</span> <span id="picker-address-label">Mencari alamat...</span>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" id="btn-cancel-map-picker"
+          class="py-2.5 px-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs hover:bg-slate-200 transition">
+          Batal
+        </button>
+        <button type="button" id="btn-apply-map-picker"
+          class="py-2.5 px-3 rounded-xl bg-gradient-to-r from-tosca-600 to-medblue-600 text-white font-bold text-xs shadow-sm hover:opacity-95 transition">
+          Gunakan Lokasi Ini
+        </button>
+      </div>
     </div>
   </div>
 
