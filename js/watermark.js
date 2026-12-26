@@ -189,6 +189,26 @@ const WatermarkManager = (() => {
 
   async function reverseGeocode(latNum, lngNum) {
     if (Number.isNaN(latNum) || Number.isNaN(lngNum)) return '';
+
+    // 1. Try ArcGIS World Geocoding (often more accurate for Indonesian village boundaries, free & no API key)
+    try {
+      const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&location=${encodeURIComponent(lngNum)},${encodeURIComponent(latNum)}&langCode=id`;
+      const arcRes = await fetch(arcUrl, { headers: { Accept: 'application/json' } });
+      if (arcRes.ok) {
+        const arcData = await arcRes.json();
+        const a = arcData.address || {};
+        const kel = a.Neighborhood || a.District || '';
+        const kec = a.City || '';
+        const kab = a.Subregion || a.Region || '';
+        const parts = [];
+        if (kel) parts.push(kel);
+        if (kec && !parts.includes(kec)) parts.push(`Kec. ${kec.replace(/^Kecamatan\s+/i, '')}`);
+        if (kab && !parts.includes(kab)) parts.push(kab);
+        if (parts.length > 0) return parts.join(', ');
+      }
+    } catch (_) {}
+
+    // 2. Fallback to OpenStreetMap Nominatim
     try {
       const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(latNum)}&lon=${encodeURIComponent(lngNum)}&accept-language=id`;
       const res = await fetch(url, { headers: { Accept: 'application/json' } });
@@ -255,11 +275,22 @@ const WatermarkManager = (() => {
     }
 
     if (!pickerMap) {
-      pickerMap = L.map('picker-map').setView([startLat, startLng], 15);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      pickerMap = L.map('picker-map').setView([startLat, startLng], 17);
+
+      const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: '&copy; Esri World Imagery'
+      });
+      const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap'
-      }).addTo(pickerMap);
+      });
+
+      esriSat.addTo(pickerMap);
+      L.control.layers({
+        'Satelit (Esri)': esriSat,
+        'Peta Jalan (OSM)': osmLayer
+      }, null, { position: 'topright' }).addTo(pickerMap);
 
       pickerMarker = L.marker([startLat, startLng], { draggable: true }).addTo(pickerMap);
 
@@ -273,7 +304,7 @@ const WatermarkManager = (() => {
         updatePickerSelection(e.latlng.lat, e.latlng.lng);
       });
     } else {
-      pickerMap.setView([startLat, startLng], 15);
+      pickerMap.setView([startLat, startLng], 17);
       pickerMarker.setLatLng([startLat, startLng]);
     }
 
@@ -281,38 +312,98 @@ const WatermarkManager = (() => {
     updatePickerSelection(startLat, startLng);
   }
 
+  let gpsWatchId = null;
+  let gpsWatchTimeout = null;
+
   function fetchGPS() {
     const { lat, lng, alamatGps, gpsBadge, gpsMsg } = getElements();
     if (!navigator.geolocation) {
-      gpsBadge.textContent = 'GPS Tidak Didukung';
-      gpsBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
-      gpsMsg.textContent = 'Browser tidak mendukung Geolocation. Silakan isi koordinat manual atau pilih di peta.';
-      gpsMsg.classList.remove('hidden');
+      if (gpsBadge) {
+        gpsBadge.textContent = 'GPS Tidak Didukung';
+        gpsBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/80 text-white';
+      }
+      if (gpsMsg) {
+        gpsMsg.textContent = 'Browser tidak mendukung Geolocation. Silakan isi koordinat manual atau pilih di peta.';
+        gpsMsg.classList.remove('hidden');
+      }
       return;
     }
 
-    gpsBadge.textContent = 'Mencari GPS...';
-    gpsBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600';
-    gpsMsg.classList.add('hidden');
+    if (gpsWatchId !== null) {
+      navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = null;
+    }
+    if (gpsWatchTimeout) {
+      clearTimeout(gpsWatchTimeout);
+      gpsWatchTimeout = null;
+    }
 
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const latNum = pos.coords.latitude;
-        const lngNum = pos.coords.longitude;
-        lat.value = latNum.toFixed(6);
-        lng.value = lngNum.toFixed(6);
-        gpsBadge.textContent = 'GPS Aktif';
-        gpsBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
-        gpsMsg.classList.add('hidden');
+    if (gpsBadge) {
+      gpsBadge.textContent = 'Mengunci GPS...';
+      gpsBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-200 border border-white/15';
+    }
+    if (gpsMsg) gpsMsg.classList.add('hidden');
+
+    let bestAccuracy = Infinity;
+    let bestPos = null;
+
+    const finalizeGps = async (pos) => {
+      if (!pos) return;
+      const latNum = pos.coords.latitude;
+      const lngNum = pos.coords.longitude;
+      const acc = Math.round(pos.coords.accuracy || 0);
+      lat.value = latNum.toFixed(6);
+      lng.value = lngNum.toFixed(6);
+
+      if (gpsBadge) {
+        if (acc > 0 && acc <= 35) {
+          gpsBadge.textContent = `GPS ±${acc}m`;
+          gpsBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/85 text-white border border-emerald-400/40';
+        } else if (acc > 35) {
+          gpsBadge.textContent = `GPS ±${acc}m (Kasar)`;
+          gpsBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-600/85 text-white border border-amber-400/40';
+        } else {
+          gpsBadge.textContent = 'GPS Aktif';
+          gpsBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/85 text-white border border-emerald-400/40';
+        }
+      }
+      if (gpsMsg) gpsMsg.classList.add('hidden');
+      renderWatermark();
+
+      const addr = await reverseGeocode(latNum, lngNum);
+      if (addr && alamatGps) {
+        alamatGps.value = addr;
         renderWatermark();
+      }
+    };
 
-        const addr = await reverseGeocode(latNum, lngNum);
-        if (addr && alamatGps) {
-          alamatGps.value = addr;
-          renderWatermark();
+    const stopWatch = () => {
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+      }
+      if (gpsWatchTimeout) {
+        clearTimeout(gpsWatchTimeout);
+        gpsWatchTimeout = null;
+      }
+    };
+
+    gpsWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const acc = pos.coords.accuracy || 9999;
+        if (acc < bestAccuracy) {
+          bestAccuracy = acc;
+          bestPos = pos;
+          finalizeGps(pos);
+        }
+        // Stop early once we have a solid satellite lock (<= 25m)
+        if (acc <= 25) {
+          stopWatch();
         }
       },
       (err) => {
+        stopWatch();
+        if (bestPos) return;
         let friendly = 'Izin lokasi belum aktif. Anda tetap bisa mengisi koordinat manual atau pilih di peta.';
         if (err.code === 1) {
           friendly = 'Akses lokasi ditolak. Aktifkan izin lokasi di browser/HP, isi manual, atau pilih di peta.';
@@ -321,13 +412,22 @@ const WatermarkManager = (() => {
         } else if (err.code === 3) {
           friendly = 'Waktu pencarian GPS habis. Coba tekan "Ambil GPS" lagi atau pilih di peta.';
         }
-        gpsBadge.textContent = 'GPS Manual';
-        gpsBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
-        gpsMsg.textContent = friendly;
-        gpsMsg.classList.remove('hidden');
+        if (gpsBadge) {
+          gpsBadge.textContent = 'GPS Manual';
+          gpsBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-600/85 text-white border border-amber-400/40';
+        }
+        if (gpsMsg) {
+          gpsMsg.textContent = friendly;
+          gpsMsg.classList.remove('hidden');
+        }
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
+
+    // Stop watching after 6 seconds and keep the most accurate reading obtained
+    gpsWatchTimeout = setTimeout(() => {
+      stopWatch();
+    }, 6000);
   }
 
   function handleFileSelect(file) {
@@ -770,10 +870,10 @@ const WatermarkManager = (() => {
     }
 
     if (showAddress) {
-      if (valAlamatGps) {
-        lines.push({ text: `Alamat: ${valAlamatGps}`, style: 'normal' });
-      } else if (valDesa) {
+      if (valDesa) {
         lines.push({ text: `Lokasi: Desa ${valDesa}, Kec. Telagasari`, style: 'normal' });
+      } else if (valAlamatGps) {
+        lines.push({ text: `Alamat: ${valAlamatGps}`, style: 'normal' });
       }
     }
 

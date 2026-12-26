@@ -44,10 +44,20 @@ const DashboardManager = (() => {
     if (!mapEl || typeof L === 'undefined') return;
 
     map = L.map('map').setView(TELAGASARI_CENTER, 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: '&copy; Esri World Imagery'
+    });
+    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
+    });
+
+    esriSat.addTo(map);
+    L.control.layers({
+      'Satelit (Esri)': esriSat,
+      'Peta Jalan (OSM)': osmLayer
+    }, null, { position: 'topright' }).addTo(map);
 
     markersLayer = L.layerGroup().addTo(map);
     setTimeout(() => map.invalidateSize(), 200);
