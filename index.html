@@ -163,8 +163,19 @@
           </div>
 
           <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <span id="rec-timer-badge" class="hidden items-center gap-1.5 text-[10px] font-extrabold px-2 py-1 rounded-full bg-rose-600 text-white shadow-md animate-pulse">
+              <span class="w-2 h-2 rounded-full bg-white"></span>
+              <span id="rec-timer-text">00:00</span>
+            </span>
             <button id="btn-install-pwa" type="button" class="hidden text-[10px] font-bold bg-white text-tosca-700 hover:bg-teal-50 px-2 py-1.5 rounded-lg shadow-sm transition">
               + Install
+            </button>
+            <button type="button" id="btn-toggle-eis" title="Anti-Guncangan (Off / Stabil / Ultra Stabil)"
+              class="h-8 sm:h-9 px-2 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md flex items-center gap-1 text-[10px] font-bold transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+              <span id="btn-eis-label">EIS</span>
             </button>
             <button type="button" id="btn-toggle-torch" title="Flash / Lampu Kamera"
               class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md flex items-center justify-center transition">
@@ -185,7 +196,7 @@
               </svg>
               <span id="btn-orientation-label">Auto</span>
             </button>
-            <button type="button" id="btn-toggle-pro" title="Mode Pro SLR (Zoom, EV, Timer, Resolusi)"
+            <button type="button" id="btn-toggle-pro" title="Mode Pro SLR (Zoom, EV, Timer, Resolusi, Mic)"
               class="h-8 sm:h-9 px-2.5 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 text-amber-300 border border-amber-400/35 backdrop-blur-md flex items-center justify-center text-[10px] font-extrabold tracking-wider transition">
               PRO
             </button>
@@ -204,8 +215,19 @@
           </div>
         </div>
 
-        <!-- Bottom Floating Controls (Pro Bar, Quick Patient Chip, Shutter) -->
-        <div id="camera-bottom-hud" class="absolute bottom-0 left-0 right-0 z-20 p-3 sm:p-4 bg-gradient-to-t from-slate-950/90 via-slate-950/55 to-transparent space-y-2.5">
+        <!-- Bottom Floating Controls (Audio Meter, Pro Bar, Quick Patient Chip, Mode Switcher & Shutter) -->
+        <div id="camera-bottom-hud" class="absolute bottom-0 left-0 right-0 z-20 p-3 sm:p-4 bg-gradient-to-t from-slate-950/90 via-slate-950/55 to-transparent space-y-2">
+
+          <!-- Live Audio Level & Mic Visualizer (Shown in Video Mode) -->
+          <div id="audio-visualizer-wrap" class="hidden max-w-md mx-auto bg-slate-950/80 backdrop-blur-md border border-white/15 rounded-xl px-3 py-2 flex items-center gap-2.5">
+            <svg class="w-4 h-4 text-teal-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+            </svg>
+            <canvas id="audio-visualizer-canvas" width="220" height="22" class="flex-1 h-5 rounded bg-slate-900/90"></canvas>
+            <select id="cam-audio-source" class="max-w-[125px] bg-slate-900 text-white text-[10px] font-semibold px-2 py-1 rounded-lg border border-white/20 outline-none truncate">
+              <option value="default">Mic Default</option>
+            </select>
+          </div>
 
           <!-- SLR Pro Controls Panel (Collapsible) -->
           <div id="slr-pro-bar" class="hidden max-w-md mx-auto bg-slate-950/85 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-white space-y-2.5">
@@ -239,13 +261,21 @@
           <!-- Quick Patient Info Pill -->
           <div class="flex justify-center">
             <button type="button" id="btn-quick-patient-info"
-              class="max-w-full inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/70 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md text-[11px] font-medium transition truncate">
+              class="max-w-full inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/70 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md text-[11px] font-medium transition truncate">
               <span class="w-2 h-2 rounded-full bg-teal-400 shrink-0"></span>
               <span id="cam-quick-info-text" class="truncate">Pasien: Belum diisi • Ketuk untuk isi data</span>
               <svg class="w-3.5 h-3.5 text-teal-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
               </svg>
             </button>
+          </div>
+
+          <!-- Mode Switcher: FOTO / VIDEO -->
+          <div class="flex justify-center">
+            <div class="inline-flex bg-slate-900/80 border border-white/15 rounded-full p-0.5 backdrop-blur-md">
+              <button type="button" id="btn-mode-photo" class="px-4 py-1 rounded-full text-[11px] font-extrabold bg-white text-slate-900 transition">FOTO</button>
+              <button type="button" id="btn-mode-video" class="px-4 py-1 rounded-full text-[11px] font-extrabold text-white/80 hover:text-white transition">VIDEO</button>
+            </div>
           </div>
 
           <!-- Shutter Row -->
@@ -260,9 +290,9 @@
               <span class="text-[10px] font-semibold">Galeri</span>
             </button>
 
-            <!-- Main Shutter -->
-            <button type="button" id="btn-shutter" aria-label="Ambil Foto Stamp" class="shutter-btn flex items-center justify-center">
-              <span class="shutter-btn-inner block"></span>
+            <!-- Main Shutter / Record -->
+            <button type="button" id="btn-shutter" aria-label="Ambil Foto / Rekam Video" class="shutter-btn flex items-center justify-center">
+              <span id="shutter-inner" class="shutter-btn-inner block transition-all duration-150"></span>
             </button>
 
             <!-- Stamp Settings -->
@@ -273,6 +303,32 @@
                 </svg>
               </span>
               <span class="text-[10px] font-semibold">Atur Stamp</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Recorded Video Preview Overlay -->
+        <div id="video-preview-wrap" class="hidden absolute inset-0 z-30 bg-slate-950 flex flex-col">
+          <div class="flex items-center justify-between px-4 py-3 bg-slate-900/90 border-b border-white/10">
+            <span class="text-xs font-bold text-rose-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+              Hasil Video Stamp Siap
+            </span>
+            <button type="button" id="btn-discard-video"
+              class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 transition">
+              Rekam Ulang
+            </button>
+          </div>
+          <div class="flex-1 min-h-0 flex items-center justify-center p-3 overflow-auto">
+            <video id="recorded-video-player" controls playsinline class="max-w-full max-h-full rounded-xl shadow-2xl border border-white/10 bg-black"></video>
+          </div>
+          <div class="p-3 sm:p-4 bg-slate-900/95 border-t border-white/10">
+            <button type="button" id="btn-download-video"
+              class="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-tosca-500 to-medblue-500 text-white font-bold text-xs sm:text-sm shadow-lg hover:opacity-95 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Unduh Video Stamp
             </button>
           </div>
         </div>
@@ -940,22 +996,47 @@
         </div>
       </div>
 
-      <!-- Upload Logo Custom -->
-      <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
-        <div class="text-[11px] text-slate-600">
-          <span class="font-bold block text-slate-700">Logo Stamp:</span>
-          <span id="wm-logo-status">Logo Default DULUR KESWA</span>
+      <!-- Upload Logo Custom, Posisi & Ukuran Logo -->
+      <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-[11px] text-slate-600">
+            <span class="font-bold block text-slate-700">Logo Stamp:</span>
+            <span id="wm-logo-status">Logo Default DULUR KESWA</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input type="file" id="wm-custom-logo" accept="image/*" class="hidden" />
+            <button type="button" id="btn-upload-logo"
+              class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-medblue-50 text-medblue-700 border border-medblue-200 hover:bg-medblue-100 transition">
+              Pilih Logo
+            </button>
+            <button type="button" id="btn-reset-logo"
+              class="hidden text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
+              Default
+            </button>
+          </div>
         </div>
-        <div class="flex items-center gap-1.5">
-          <input type="file" id="wm-custom-logo" accept="image/*" class="hidden" />
-          <button type="button" id="btn-upload-logo"
-            class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-medblue-50 text-medblue-700 border border-medblue-200 hover:bg-medblue-100 transition">
-            Pilih Logo
-          </button>
-          <button type="button" id="btn-reset-logo"
-            class="hidden text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
-            Default
-          </button>
+
+        <div class="grid grid-cols-2 gap-2 items-center">
+          <div>
+            <label for="wm-logo-position" class="block text-[10px] font-semibold text-slate-500 mb-1">Posisi Logo</label>
+            <select id="wm-logo-position" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-tosca-500">
+              <option value="auto" selected>Otomatis (Anti-Tabrak)</option>
+              <option value="top-right">Kanan Atas</option>
+              <option value="top-center">Tengah Atas</option>
+              <option value="top-left">Kiri Atas</option>
+              <option value="bottom-right">Kanan Bawah</option>
+              <option value="bottom-center">Tengah Bawah</option>
+              <option value="bottom-left">Kiri Bawah</option>
+            </select>
+          </div>
+          <div>
+            <div class="flex items-center justify-between text-[10px] mb-1">
+              <label for="wm-logo-scale" class="font-semibold text-slate-500">Ukuran Logo</label>
+              <span id="wm-logo-scale-label" class="font-bold text-tosca-700">100%</span>
+            </div>
+            <input type="range" id="wm-logo-scale" min="0.5" max="2.0" step="0.05" value="1"
+              class="w-full accent-teal-600 cursor-pointer" />
+          </div>
         </div>
       </div>
 

@@ -29,14 +29,33 @@ const WatermarkManager = (() => {
   let liveStream = null;
   let facingMode = 'environment';
   let liveCameraActive = false;
+  let captureMode = 'photo'; // 'photo' | 'video'
   let proZoom = 1;
   let proEV = 0;
   let proTimer = 0;
   let torchOn = false;
   let gridOn = false;
+  let eisMode = 'off'; // 'off' | 'stabil' | 'ultra'
+  let eisOffsetX = 0; // normalized [-1..1]
+  let eisOffsetY = 0; // normalized [-1..1]
   let hwZoomSupported = false;
   let hwEVSupported = false;
   let timerCountdownId = null;
+  let detectedPhoneOrientation = 'portrait';
+
+  // Audio & Video Recording state
+  let audioStream = null;
+  let audioCtx = null;
+  let audioAnalyser = null;
+  let audioAnimId = null;
+  let isRecording = false;
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let recAnimId = null;
+  let recTimerId = null;
+  let recSeconds = 0;
+  let recordedBlobUrl = null;
+  let recordedExt = 'webm';
 
   function getResolutionProfile() {
     const sel = document.getElementById('cam-resolution');
@@ -54,9 +73,12 @@ const WatermarkManager = (() => {
       liveFallback: document.getElementById('live-camera-fallback'),
       liveFallbackMsg: document.getElementById('live-camera-fallback-msg'),
       previewWrap: document.getElementById('photo-preview-wrap'),
+      videoPreviewWrap: document.getElementById('video-preview-wrap'),
       cameraError: document.getElementById('camera-error'),
       camOrientation: document.getElementById('cam-orientation'),
       camResolution: document.getElementById('cam-resolution'),
+      audioSource: document.getElementById('cam-audio-source'),
+      audioCanvas: document.getElementById('audio-visualizer-canvas'),
       instansi: document.getElementById('instansi'),
       judulKegiatan: document.getElementById('judul-kegiatan'),
       petugas: document.getElementById('petugas'),
@@ -83,6 +105,9 @@ const WatermarkManager = (() => {
       showStatus: document.getElementById('wm-show-status'),
       showValidity: document.getElementById('wm-show-validity'),
       showLogo: document.getElementById('wm-show-logo'),
+      logoPosition: document.getElementById('wm-logo-position'),
+      logoScale: document.getElementById('wm-logo-scale'),
+      logoScaleLabel: document.getElementById('wm-logo-scale-label'),
       wmPosition: document.getElementById('wm-position'),
       wmOpacity: document.getElementById('wm-opacity'),
       logoStatus: document.getElementById('wm-logo-status'),
@@ -450,10 +475,16 @@ const WatermarkManager = (() => {
     ctx.restore();
   }
 
-  function drawLogoBadge(ctx, targetW, margin, position, opacity, showBrandText) {
-    const badgeSize = Math.max(36, Math.round(targetW * 0.068));
-    const pad = Math.round(badgeSize * 0.16);
-    const labelFontSize = Math.max(10, Math.round(targetW * 0.016));
+  function drawLogoBadge(ctx, targetW, targetH, baseScaleW, margin, position, opacity, showBrandText) {
+    const el = getElements();
+    const logoScale = el.logoScale ? parseFloat(el.logoScale.value) || 1 : 1;
+    if (el.logoScaleLabel) {
+      el.logoScaleLabel.textContent = `${Math.round(logoScale * 100)}%`;
+    }
+
+    const badgeSize = Math.max(24, Math.round(baseScaleW * 0.068 * logoScale));
+    const pad = Math.max(4, Math.round(badgeSize * 0.16));
+    const labelFontSize = Math.max(9, Math.round(baseScaleW * 0.016 * logoScale));
 
     ctx.font = `800 ${labelFontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
     const brandText = showBrandText ? 'DULUR KESWA' : '';
@@ -461,10 +492,32 @@ const WatermarkManager = (() => {
     const pillW = badgeSize + pad * 2 + (brandText ? textW + 8 : 0);
     const pillH = badgeSize + pad;
 
-    // Avoid overlapping main watermark box when placed at top-right or top-center
-    const placeLeft = position === 'top-right' || position === 'top-center';
-    const x = placeLeft ? margin : targetW - margin - pillW;
-    const y = margin;
+    let logoPos = el.logoPosition ? el.logoPosition.value : 'auto';
+    if (logoPos === 'auto') {
+      logoPos = (position === 'top-right' || position === 'top-center') ? 'top-left' : 'top-right';
+    }
+
+    let x = targetW - margin - pillW;
+    let y = margin;
+    if (logoPos === 'top-left') {
+      x = margin;
+      y = margin;
+    } else if (logoPos === 'top-center') {
+      x = Math.max(margin, Math.round((targetW - pillW) / 2));
+      y = margin;
+    } else if (logoPos === 'top-right') {
+      x = targetW - margin - pillW;
+      y = margin;
+    } else if (logoPos === 'bottom-left') {
+      x = margin;
+      y = targetH - margin - pillH;
+    } else if (logoPos === 'bottom-center') {
+      x = Math.max(margin, Math.round((targetW - pillW) / 2));
+      y = targetH - margin - pillH;
+    } else if (logoPos === 'bottom-right') {
+      x = targetW - margin - pillW;
+      y = targetH - margin - pillH;
+    }
 
     ctx.save();
     ctx.fillStyle = `rgba(15, 23, 42, ${Math.min(0.85, opacity + 0.05)})`;
@@ -849,7 +902,7 @@ const WatermarkManager = (() => {
 
     // 8. Draw Logo Badge
     if (showLogo) {
-      drawLogoBadge(ctx, baseScaleW, margin, position, opacity, showBrand);
+      drawLogoBadge(ctx, targetW, targetH, baseScaleW, margin, position, opacity, showBrand);
     }
 
     // 9. Draw Validity Code Side Strip (right edge of photo)
@@ -891,24 +944,29 @@ const WatermarkManager = (() => {
     return sel ? sel.value : 'auto';
   }
 
+  function isViewportLandscape() {
+    return window.innerWidth > window.innerHeight;
+  }
+
   function updateCameraBadges() {
     const profile = getResolutionProfile();
     const orient = getOrientationMode();
+    const autoLabel = (isViewportLandscape() || detectedPhoneOrientation === 'landscape') ? 'Auto (L)' : 'Auto (P)';
     const orientLabels = {
-      auto: 'Auto',
+      auto: autoLabel,
       portrait: '3:4',
       landscape: '4:3',
       'portrait-full': '9:16',
       'landscape-full': '16:9'
     };
-    const orientText = orientLabels[orient] || 'Auto';
+    const orientText = orientLabels[orient] || autoLabel;
 
     const resBadge = document.getElementById('cam-res-badge');
     const proResLabel = document.getElementById('pro-res-label');
     const orientBtnLabel = document.getElementById('btn-orientation-label');
     if (resBadge) resBadge.textContent = `${profile.label} • ${orientText}`;
     if (proResLabel) proResLabel.textContent = profile.label;
-    if (orientBtnLabel) orientBtnLabel.textContent = orientText;
+    if (orientBtnLabel) orientBtnLabel.textContent = orient === 'auto' ? 'Auto' : orientText;
   }
 
   function applyCameraFrameLayout() {
@@ -926,10 +984,18 @@ const WatermarkManager = (() => {
       'landscape-full': 16 / 9
     };
 
-    if (orient === 'auto' || !aspectMap[orient]) {
-      cameraFrame.style.width = '100%';
-      cameraFrame.style.height = '100%';
-    } else {
+    if (orient === 'auto') {
+      // Follow OS viewport rotation if unlocked; if OS locked to portrait while phone tilted landscape, adapt to 4:3 landscape frame!
+      if (!isViewportLandscape() && detectedPhoneOrientation === 'landscape') {
+        const w = stageW;
+        const h = Math.min(stageH, Math.round(w * (3 / 4)));
+        cameraFrame.style.width = `${w}px`;
+        cameraFrame.style.height = `${h}px`;
+      } else {
+        cameraFrame.style.width = '100%';
+        cameraFrame.style.height = '100%';
+      }
+    } else if (aspectMap[orient]) {
       const targetAspect = aspectMap[orient];
       let w = stageW;
       let h = Math.round(w / targetAspect);
@@ -945,13 +1011,25 @@ const WatermarkManager = (() => {
     renderLiveOverlay();
   }
 
+  function getEISMargin() {
+    if (eisMode === 'ultra') return 0.14;
+    if (eisMode === 'stabil') return 0.08;
+    return 0;
+  }
+
   function applyVideoTransformAndFilter() {
     const { liveVideo } = getElements();
     if (!liveVideo) return;
 
     const scaleX = facingMode === 'user' ? -1 : 1;
     const cssZoom = hwZoomSupported ? 1 : proZoom;
-    liveVideo.style.transform = `scaleX(${scaleX}) scale(${cssZoom})`;
+    const eisMargin = getEISMargin();
+    const eisScale = 1 + eisMargin * 1.25;
+    const maxShiftPx = eisMode === 'ultra' ? 22 : (eisMode === 'stabil' ? 12 : 0);
+    const tx = Math.round(eisOffsetX * maxShiftPx);
+    const ty = Math.round(eisOffsetY * maxShiftPx);
+
+    liveVideo.style.transform = `translate(${tx}px, ${ty}px) scaleX(${scaleX}) scale(${(cssZoom * eisScale).toFixed(3)})`;
 
     if (!hwEVSupported && proEV !== 0) {
       const brightness = Math.max(0.4, Math.min(1.9, 1 + proEV * 0.25));
@@ -1001,13 +1079,130 @@ const WatermarkManager = (() => {
     }
   }
 
+  // ==================== AUDIO MONITOR & VISUALIZER (INTERNAL / EXTERNAL MIC) ====================
+  async function populateAudioDevices() {
+    const { audioSource } = getElements();
+    if (!audioSource || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const mics = devices.filter((d) => d.kind === 'audioinput');
+      const prev = audioSource.value;
+      audioSource.innerHTML = '';
+      if (mics.length === 0) {
+        audioSource.innerHTML = '<option value="default">Mic Default</option>';
+        return;
+      }
+      mics.forEach((mic, idx) => {
+        const opt = document.createElement('option');
+        opt.value = mic.deviceId || 'default';
+        const rawLabel = mic.label || `Mikrofon ${idx + 1}`;
+        const isExt = /usb|headset|bluetooth|external|earphone|airpods|wired/i.test(rawLabel);
+        opt.textContent = isExt ? `Ext: ${rawLabel}` : rawLabel;
+        audioSource.appendChild(opt);
+      });
+      if (Array.from(audioSource.options).some((o) => o.value === prev)) {
+        audioSource.value = prev;
+      }
+    } catch (_) {}
+  }
+
+  function stopAudioMonitor() {
+    if (audioAnimId) {
+      cancelAnimationFrame(audioAnimId);
+      audioAnimId = null;
+    }
+    if (audioStream) {
+      audioStream.getTracks().forEach((t) => t.stop());
+      audioStream = null;
+    }
+    if (audioCtx) {
+      audioCtx.close().catch(() => {});
+      audioCtx = null;
+      audioAnalyser = null;
+    }
+  }
+
+  function drawAudioVisualizer() {
+    const { audioCanvas } = getElements();
+    if (!audioCanvas || !audioAnalyser) return;
+    const ctx = audioCanvas.getContext('2d');
+    const w = audioCanvas.width;
+    const h = audioCanvas.height;
+    const bufLen = audioAnalyser.frequencyBinCount;
+    const data = new Uint8Array(bufLen);
+
+    const renderLoop = () => {
+      if (!audioAnalyser) return;
+      audioAnalyser.getByteFrequencyData(data);
+      ctx.clearRect(0, 0, w, h);
+
+      const barCount = 24;
+      const gap = 2;
+      const barW = Math.max(2, Math.floor((w - gap * (barCount - 1)) / barCount));
+
+      for (let i = 0; i < barCount; i++) {
+        const val = data[Math.min(bufLen - 1, i)] || 0;
+        const norm = val / 255;
+        const barH = Math.max(2, Math.round(norm * (h - 4)));
+        const x = i * (barW + gap);
+        const y = h - barH - 2;
+
+        if (norm > 0.8) {
+          ctx.fillStyle = '#f43f5e';
+        } else if (norm > 0.55) {
+          ctx.fillStyle = '#f59e0b';
+        } else {
+          ctx.fillStyle = '#14b8a6';
+        }
+        ctx.fillRect(x, y, barW, barH);
+      }
+
+      audioAnimId = requestAnimationFrame(renderLoop);
+    };
+    renderLoop();
+  }
+
+  async function startAudioMonitor() {
+    const { audioSource } = getElements();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+
+    stopAudioMonitor();
+    const deviceId = audioSource ? audioSource.value : '';
+    const audioConstraint = deviceId && deviceId !== 'default'
+      ? { deviceId: { exact: deviceId }, echoCancellation: false, noiseSuppression: true, autoGainControl: true }
+      : { echoCancellation: false, noiseSuppression: true, autoGainControl: true };
+
+    try {
+      audioStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: false });
+      await populateAudioDevices();
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        audioCtx = new AudioContextClass();
+        const sourceNode = audioCtx.createMediaStreamSource(audioStream);
+        audioAnalyser = audioCtx.createAnalyser();
+        audioAnalyser.fftSize = 64;
+        audioAnalyser.smoothingTimeConstant = 0.75;
+        sourceNode.connect(audioAnalyser);
+        drawAudioVisualizer();
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function stopLiveCamera() {
+    if (isRecording) {
+      stopVideoRecording();
+    }
     if (timerCountdownId) {
       clearInterval(timerCountdownId);
       timerCountdownId = null;
     }
     const timerOverlay = document.getElementById('slr-timer-overlay');
     if (timerOverlay) timerOverlay.classList.add('hidden');
+
+    stopAudioMonitor();
 
     if (liveStream) {
       liveStream.getTracks().forEach((t) => t.stop());
@@ -1044,7 +1239,7 @@ const WatermarkManager = (() => {
 
     const profile = getResolutionProfile();
     const orient = getOrientationMode();
-    const isPortraitLayout = orient === 'portrait' || orient === 'portrait-full' || (orient === 'auto' && window.innerHeight > window.innerWidth);
+    const isPortraitLayout = orient === 'portrait' || orient === 'portrait-full' || (orient === 'auto' && !isViewportLandscape() && detectedPhoneOrientation !== 'landscape');
     const idealW = isPortraitLayout ? profile.height : profile.width;
     const idealH = isPortraitLayout ? profile.width : profile.height;
 
@@ -1074,6 +1269,10 @@ const WatermarkManager = (() => {
         applyCameraFrameLayout();
       };
       applyCameraFrameLayout();
+
+      if (captureMode === 'video') {
+        startAudioMonitor();
+      }
     } catch (err) {
       liveCameraActive = false;
       if (liveFallback) liveFallback.classList.remove('hidden');
@@ -1091,6 +1290,44 @@ const WatermarkManager = (() => {
     startLiveCamera();
   }
 
+  function computeVideoCropRect(vw, vh, frameW, frameH) {
+    const targetAspect = frameW / Math.max(1, frameH);
+    const videoAspect = vw / Math.max(1, vh);
+
+    let cropW = vw;
+    let cropH = vh;
+    if (videoAspect > targetAspect) {
+      cropH = vh;
+      cropW = Math.round(vh * targetAspect);
+    } else {
+      cropW = vw;
+      cropH = Math.round(vw / targetAspect);
+    }
+
+    const effectiveDigitalZoom = hwZoomSupported ? 1 : proZoom;
+    if (effectiveDigitalZoom > 1) {
+      cropW = Math.round(cropW / effectiveDigitalZoom);
+      cropH = Math.round(cropH / effectiveDigitalZoom);
+    }
+
+    const eisMargin = getEISMargin();
+    if (eisMargin > 0) {
+      const marginW = Math.round(cropW * eisMargin);
+      const marginH = Math.round(cropH * eisMargin);
+      cropW = Math.max(64, cropW - marginW * 2);
+      cropH = Math.max(64, cropH - marginH * 2);
+      const maxDx = marginW;
+      const maxDy = marginH;
+      const sx = Math.max(0, Math.min(vw - cropW, Math.round((vw - cropW) / 2 + eisOffsetX * maxDx)));
+      const sy = Math.max(0, Math.min(vh - cropH, Math.round((vh - cropH) / 2 + eisOffsetY * maxDy)));
+      return { sx, sy, cropW, cropH };
+    }
+
+    const sx = Math.max(0, Math.round((vw - cropW) / 2));
+    const sy = Math.max(0, Math.round((vh - cropH) / 2));
+    return { sx, sy, cropW, cropH };
+  }
+
   function executeCaptureFrame() {
     const { liveVideo, cameraFrame, previewWrap, cameraError } = getElements();
     const inputCam = document.getElementById('input-camera');
@@ -1106,29 +1343,7 @@ const WatermarkManager = (() => {
     const vh = liveVideo.videoHeight;
     const frameW = cameraFrame && cameraFrame.clientWidth ? cameraFrame.clientWidth : vw;
     const frameH = cameraFrame && cameraFrame.clientHeight ? cameraFrame.clientHeight : vh;
-    const targetAspect = frameW / Math.max(1, frameH);
-    const videoAspect = vw / Math.max(1, vh);
-
-    // Compute exact object-cover crop rectangle matching the visible viewfinder frame
-    let cropW = vw;
-    let cropH = vh;
-    if (videoAspect > targetAspect) {
-      cropH = vh;
-      cropW = Math.round(vh * targetAspect);
-    } else {
-      cropW = vw;
-      cropH = Math.round(vw / targetAspect);
-    }
-
-    // Apply digital zoom crop if hardware zoom is not active
-    const effectiveDigitalZoom = hwZoomSupported ? 1 : proZoom;
-    if (effectiveDigitalZoom > 1) {
-      cropW = Math.round(cropW / effectiveDigitalZoom);
-      cropH = Math.round(cropH / effectiveDigitalZoom);
-    }
-
-    const sx = Math.max(0, Math.round((vw - cropW) / 2));
-    const sy = Math.max(0, Math.round((vh - cropH) / 2));
+    const { sx, sy, cropW, cropH } = computeVideoCropRect(vw, vh, frameW, frameH);
 
     // Scale output to selected resolution profile
     const profile = getResolutionProfile();
@@ -1167,7 +1382,233 @@ const WatermarkManager = (() => {
     img.src = offscreen.toDataURL('image/jpeg', profile.quality);
   }
 
+  // ==================== VIDEO RECORDING WITH LIVE STAMP ====================
+  function updateRecordingUI(recording) {
+    const recBadge = document.getElementById('rec-timer-badge');
+    const shutterInner = document.getElementById('shutter-inner');
+    if (recBadge) {
+      recBadge.classList.toggle('hidden', !recording);
+      recBadge.classList.toggle('inline-flex', recording);
+    }
+    if (shutterInner) {
+      if (recording) {
+        shutterInner.className = 'w-7 h-7 rounded-md bg-rose-600 shadow-lg transition-all duration-150 block';
+      } else if (captureMode === 'video') {
+        shutterInner.className = 'w-full h-full rounded-full bg-rose-600 shadow-lg transition-all duration-150 block';
+      } else {
+        shutterInner.className = 'shutter-btn-inner block transition-all duration-150';
+      }
+    }
+  }
+
+  async function startVideoRecording() {
+    const { liveVideo, cameraFrame, videoPreviewWrap, cameraError } = getElements();
+    if (!liveCameraActive || !liveVideo || !liveVideo.videoWidth) {
+      if (cameraError) {
+        cameraError.textContent = 'Kamera live belum aktif untuk merekam video.';
+        cameraError.classList.remove('hidden');
+      }
+      return;
+    }
+
+    if (!audioStream) {
+      await startAudioMonitor();
+    }
+
+    const vw = liveVideo.videoWidth;
+    const vh = liveVideo.videoHeight;
+    const frameW = cameraFrame && cameraFrame.clientWidth ? cameraFrame.clientWidth : vw;
+    const frameH = cameraFrame && cameraFrame.clientHeight ? cameraFrame.clientHeight : vh;
+    const targetAspect = frameW / Math.max(1, frameH);
+
+    // Cap video compositor at 1280/1920 for smooth 30fps real-time stamp encoding
+    const profile = getResolutionProfile();
+    const maxRecEdge = Math.min(1920, profile.width);
+    let recW;
+    let recH;
+    if (targetAspect >= 1) {
+      recW = maxRecEdge;
+      recH = Math.round(maxRecEdge / targetAspect);
+    } else {
+      recH = maxRecEdge;
+      recW = Math.round(maxRecEdge * targetAspect);
+    }
+    // Ensure even dimensions for video codecs
+    recW = recW % 2 === 0 ? recW : recW - 1;
+    recH = recH % 2 === 0 ? recH : recH - 1;
+
+    const recCanvas = document.createElement('canvas');
+    recCanvas.width = recW;
+    recCanvas.height = recH;
+    const recCtx = recCanvas.getContext('2d');
+
+    isRecording = true;
+    recordedChunks = [];
+    recSeconds = 0;
+    const recText = document.getElementById('rec-timer-text');
+    if (recText) recText.textContent = '00:00';
+    updateRecordingUI(true);
+
+    const drawLoop = () => {
+      if (!isRecording) return;
+      const curVw = liveVideo.videoWidth || vw;
+      const curVh = liveVideo.videoHeight || vh;
+      const { sx, sy, cropW, cropH } = computeVideoCropRect(curVw, curVh, recW, recH);
+
+      recCtx.save();
+      if (!hwEVSupported && proEV !== 0) {
+        const brightness = Math.max(0.4, Math.min(1.9, 1 + proEV * 0.25));
+        recCtx.filter = `brightness(${brightness.toFixed(2)})`;
+      }
+      if (facingMode === 'user') {
+        recCtx.translate(recW, 0);
+        recCtx.scale(-1, 1);
+      }
+      recCtx.drawImage(liveVideo, sx, sy, cropW, cropH, 0, 0, recW, recH);
+      recCtx.restore();
+
+      drawWatermarkLayer(recCtx, recW, recH);
+      recAnimId = requestAnimationFrame(drawLoop);
+    };
+    drawLoop();
+
+    const canvasStream = recCanvas.captureStream(30);
+    const tracks = [...canvasStream.getVideoTracks()];
+    if (audioStream) {
+      audioStream.getAudioTracks().forEach((t) => tracks.push(t));
+    }
+    const combinedStream = new MediaStream(tracks);
+
+    const mimeCandidates = [
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm',
+      'video/mp4'
+    ];
+    let selectedMime = '';
+    for (const mime of mimeCandidates) {
+      if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime)) {
+        selectedMime = mime;
+        break;
+      }
+    }
+    recordedExt = selectedMime.includes('mp4') ? 'mp4' : 'webm';
+
+    try {
+      mediaRecorder = selectedMime
+        ? new MediaRecorder(combinedStream, { mimeType: selectedMime, videoBitsPerSecond: 4000000 })
+        : new MediaRecorder(combinedStream);
+    } catch (err) {
+      isRecording = false;
+      updateRecordingUI(false);
+      if (recAnimId) cancelAnimationFrame(recAnimId);
+      if (cameraError) {
+        cameraError.textContent = `Gagal memulai perekaman video: ${err.message}`;
+        cameraError.classList.remove('hidden');
+      }
+      return;
+    }
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) {
+        recordedChunks.push(e.data);
+      }
+    };
+
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(recordedChunks, { type: selectedMime || 'video/webm' });
+      if (recordedBlobUrl) URL.revokeObjectURL(recordedBlobUrl);
+      recordedBlobUrl = URL.createObjectURL(blob);
+      const player = document.getElementById('recorded-video-player');
+      if (player) {
+        player.src = recordedBlobUrl;
+      }
+      if (videoPreviewWrap) videoPreviewWrap.classList.remove('hidden');
+    };
+
+    mediaRecorder.start(250);
+    recTimerId = setInterval(() => {
+      recSeconds++;
+      const mm = String(Math.floor(recSeconds / 60)).padStart(2, '0');
+      const ss = String(recSeconds % 60).padStart(2, '0');
+      if (recText) recText.textContent = `${mm}:${ss}`;
+    }, 1000);
+  }
+
+  function stopVideoRecording() {
+    isRecording = false;
+    if (recAnimId) {
+      cancelAnimationFrame(recAnimId);
+      recAnimId = null;
+    }
+    if (recTimerId) {
+      clearInterval(recTimerId);
+      recTimerId = null;
+    }
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+    }
+    updateRecordingUI(false);
+  }
+
+  function downloadVideo() {
+    if (!recordedBlobUrl) return;
+    const { pasien } = getElements();
+    const cleanName = ((pasien.value || 'Pasien').trim()).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const ts = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    const a = document.createElement('a');
+    a.href = recordedBlobUrl;
+    a.download = `DULUR-KESWA_VIDEO_${cleanName}_${ts}.${recordedExt}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function discardVideo() {
+    const { videoPreviewWrap } = getElements();
+    const player = document.getElementById('recorded-video-player');
+    if (player) {
+      player.pause();
+      player.removeAttribute('src');
+    }
+    if (recordedBlobUrl) {
+      URL.revokeObjectURL(recordedBlobUrl);
+      recordedBlobUrl = null;
+    }
+    if (videoPreviewWrap) videoPreviewWrap.classList.add('hidden');
+  }
+
+  function setCaptureMode(mode) {
+    if (isRecording) stopVideoRecording();
+    captureMode = mode;
+    const btnPhoto = document.getElementById('btn-mode-photo');
+    const btnVideo = document.getElementById('btn-mode-video');
+    const audioWrap = document.getElementById('audio-visualizer-wrap');
+
+    if (mode === 'video') {
+      if (btnPhoto) btnPhoto.className = 'px-4 py-1 rounded-full text-[11px] font-extrabold text-white/80 hover:text-white transition';
+      if (btnVideo) btnVideo.className = 'px-4 py-1 rounded-full text-[11px] font-extrabold bg-rose-600 text-white transition';
+      if (audioWrap) audioWrap.classList.remove('hidden');
+      startAudioMonitor();
+    } else {
+      if (btnPhoto) btnPhoto.className = 'px-4 py-1 rounded-full text-[11px] font-extrabold bg-white text-slate-900 transition';
+      if (btnVideo) btnVideo.className = 'px-4 py-1 rounded-full text-[11px] font-extrabold text-white/80 hover:text-white transition';
+      if (audioWrap) audioWrap.classList.add('hidden');
+      stopAudioMonitor();
+    }
+    updateRecordingUI(false);
+  }
+
   function snapLivePhoto() {
+    if (captureMode === 'video') {
+      if (isRecording) {
+        stopVideoRecording();
+      } else {
+        startVideoRecording();
+      }
+      return;
+    }
+
     if (timerCountdownId) return; // Prevent double trigger during countdown
 
     if (proTimer <= 0 || !liveCameraActive) {
@@ -1255,6 +1696,85 @@ const WatermarkManager = (() => {
     if (btnCamRefreshGps) btnCamRefreshGps.addEventListener('click', fetchGPS);
     if (btnDownload) btnDownload.addEventListener('click', downloadPhoto);
     if (btnRemove) btnRemove.addEventListener('click', clearPhoto);
+
+    // Mode Foto / Video & Video Preview listeners
+    const btnModePhoto = document.getElementById('btn-mode-photo');
+    const btnModeVideo = document.getElementById('btn-mode-video');
+    const btnDiscardVideo = document.getElementById('btn-discard-video');
+    const btnDownloadVideo = document.getElementById('btn-download-video');
+    const audioSourceSelect = document.getElementById('cam-audio-source');
+
+    if (btnModePhoto) btnModePhoto.addEventListener('click', () => setCaptureMode('photo'));
+    if (btnModeVideo) btnModeVideo.addEventListener('click', () => setCaptureMode('video'));
+    if (btnDiscardVideo) btnDiscardVideo.addEventListener('click', discardVideo);
+    if (btnDownloadVideo) btnDownloadVideo.addEventListener('click', downloadVideo);
+    if (audioSourceSelect) {
+      audioSourceSelect.addEventListener('change', () => {
+        if (captureMode === 'video') startAudioMonitor();
+      });
+    }
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', populateAudioDevices);
+    }
+
+    // EIS Anti-Shake toggle (Off -> Stabil -> Ultra Stabil)
+    const btnToggleEis = document.getElementById('btn-toggle-eis');
+    const eisLabel = document.getElementById('btn-eis-label');
+    if (btnToggleEis) {
+      const eisModes = ['off', 'stabil', 'ultra'];
+      const eisTexts = { off: 'EIS', stabil: 'Stabil', ultra: 'Ultra' };
+      btnToggleEis.addEventListener('click', () => {
+        const idx = eisModes.indexOf(eisMode);
+        eisMode = eisModes[(idx + 1) % eisModes.length];
+        if (eisLabel) eisLabel.textContent = eisTexts[eisMode];
+        btnToggleEis.classList.toggle('text-emerald-300', eisMode === 'stabil');
+        btnToggleEis.classList.toggle('border-emerald-400', eisMode === 'stabil');
+        btnToggleEis.classList.toggle('text-cyan-300', eisMode === 'ultra');
+        btnToggleEis.classList.toggle('border-cyan-400', eisMode === 'ultra');
+        if (eisMode === 'off') {
+          eisOffsetX = 0;
+          eisOffsetY = 0;
+        }
+        applyVideoTransformAndFilter();
+      });
+    }
+
+    // Gyro/Accelerometer listeners for Ultra-Steady EIS & Auto-Rotation
+    window.addEventListener('devicemotion', (e) => {
+      if (eisMode === 'off') return;
+      const rot = e.rotationRate;
+      const acc = e.acceleration;
+      let gx = 0;
+      let gy = 0;
+      if (rot && (typeof rot.alpha === 'number' || typeof rot.beta === 'number')) {
+        gx = (rot.gamma || 0) * 0.015;
+        gy = (rot.beta || 0) * 0.015;
+      } else if (acc && typeof acc.x === 'number') {
+        gx = (acc.x || 0) * 0.08;
+        gy = (acc.y || 0) * 0.08;
+      }
+      const gain = eisMode === 'ultra' ? 0.85 : 0.55;
+      eisOffsetX = Math.max(-1, Math.min(1, eisOffsetX * 0.72 - gx * gain));
+      eisOffsetY = Math.max(-1, Math.min(1, eisOffsetY * 0.72 - gy * gain));
+      applyVideoTransformAndFilter();
+    });
+
+    window.addEventListener('deviceorientation', (e) => {
+      if (getOrientationMode() !== 'auto') return;
+      if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
+      const absG = Math.abs(e.gamma);
+      const absB = Math.abs(e.beta);
+      let next = detectedPhoneOrientation;
+      if (absG > 48 && absB < 45) {
+        next = 'landscape';
+      } else if (absG < 32 && absB > 45) {
+        next = 'portrait';
+      }
+      if (next !== detectedPhoneOrientation) {
+        detectedPhoneOrientation = next;
+        applyCameraFrameLayout();
+      }
+    });
 
     // Pro SLR Controls listeners
     const btnTogglePro = document.getElementById('btn-toggle-pro');
@@ -1358,8 +1878,18 @@ const WatermarkManager = (() => {
       });
     }
 
+    const onViewportRotate = () => {
+      detectedPhoneOrientation = isViewportLandscape() ? 'landscape' : 'portrait';
+      applyCameraFrameLayout();
+      if (getOrientationMode() === 'auto' && liveCameraActive) {
+        startLiveCamera();
+      }
+    };
     window.addEventListener('resize', applyCameraFrameLayout);
-    window.addEventListener('orientationchange', () => setTimeout(applyCameraFrameLayout, 180));
+    window.addEventListener('orientationchange', () => setTimeout(onViewportRotate, 180));
+    if (screen.orientation && screen.orientation.addEventListener) {
+      screen.orientation.addEventListener('change', () => setTimeout(onViewportRotate, 150));
+    }
 
     // Stamp Settings Modal listeners
     const stampModal = document.getElementById('stamp-settings-modal');
@@ -1439,6 +1969,8 @@ const WatermarkManager = (() => {
       'wm-show-status',
       'wm-show-validity',
       'wm-show-logo',
+      'wm-logo-position',
+      'wm-logo-scale',
       'wm-position',
       'wm-opacity'
     ];
@@ -1454,6 +1986,8 @@ const WatermarkManager = (() => {
       radio.addEventListener('change', renderWatermark);
     });
 
+    detectedPhoneOrientation = isViewportLandscape() ? 'landscape' : 'portrait';
+    populateAudioDevices();
     updateCameraBadges();
   }
 

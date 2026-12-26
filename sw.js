@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dulur-keswa-v8';
+const CACHE_NAME = 'dulur-keswa-v9';
 const APP_SHELL = [
   './',
   './index.html',
