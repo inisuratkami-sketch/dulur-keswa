@@ -19,9 +19,18 @@ const WatermarkManager = (() => {
   let pickerLng = 107.4000;
   let pickerAddress = '';
 
+  // Live WebRTC camera state
+  let liveStream = null;
+  let facingMode = 'environment';
+  let liveCameraActive = false;
+
   function getElements() {
     return {
       canvas: document.getElementById('watermark-canvas'),
+      liveOverlay: document.getElementById('live-stamp-overlay'),
+      liveVideo: document.getElementById('live-camera-video'),
+      liveFallback: document.getElementById('live-camera-fallback'),
+      liveFallbackMsg: document.getElementById('live-camera-fallback-msg'),
       previewWrap: document.getElementById('photo-preview-wrap'),
       cameraError: document.getElementById('camera-error'),
       instansi: document.getElementById('instansi'),
@@ -513,7 +522,57 @@ const WatermarkManager = (() => {
     ctx.restore();
   }
 
+  function updateFormPhotoUI() {
+    const badge = document.getElementById('form-photo-badge');
+    const thumbWrap = document.getElementById('form-photo-thumb-wrap');
+    const thumb = document.getElementById('form-photo-thumb');
+    const btnCamLabel = document.getElementById('btn-open-camera-label');
+    if (!badge || !thumbWrap || !thumb) return;
+
+    if (rawImage) {
+      badge.textContent = 'Foto Stamp Siap';
+      badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+      const dataUrl = getWatermarkedDataURL();
+      if (dataUrl) {
+        thumb.src = dataUrl;
+        thumbWrap.classList.remove('hidden');
+      }
+      if (btnCamLabel) btnCamLabel.textContent = 'Foto Ulang / Kamera';
+    } else {
+      badge.textContent = 'Belum Ada Foto';
+      badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600';
+      thumb.src = '';
+      thumbWrap.classList.add('hidden');
+      if (btnCamLabel) btnCamLabel.textContent = 'Buka Kamera Stamp';
+    }
+  }
+
+  function renderLiveOverlay() {
+    const { liveOverlay, liveVideo } = getElements();
+    if (!liveOverlay) return;
+
+    const vw = liveVideo && liveVideo.videoWidth ? liveVideo.videoWidth : 1024;
+    const vh = liveVideo && liveVideo.videoHeight ? liveVideo.videoHeight : 768;
+    let targetW = vw;
+    let targetH = vh;
+    if (targetW > MAX_WIDTH) {
+      const ratio = MAX_WIDTH / targetW;
+      targetW = MAX_WIDTH;
+      targetH = Math.round(targetH * ratio);
+    }
+
+    if (liveOverlay.width !== targetW || liveOverlay.height !== targetH) {
+      liveOverlay.width = targetW;
+      liveOverlay.height = targetH;
+    }
+
+    const ctx = liveOverlay.getContext('2d');
+    ctx.clearRect(0, 0, targetW, targetH);
+    drawWatermarkLayer(ctx, targetW, targetH);
+  }
+
   function renderWatermark() {
+    renderLiveOverlay();
     if (!rawImage) return;
     const el = getElements();
     const { canvas } = el;
@@ -533,6 +592,13 @@ const WatermarkManager = (() => {
     // 1. Base photo
     ctx.clearRect(0, 0, targetW, targetH);
     ctx.drawImage(rawImage, 0, 0, targetW, targetH);
+
+    drawWatermarkLayer(ctx, targetW, targetH);
+    updateFormPhotoUI();
+  }
+
+  function drawWatermarkLayer(ctx, targetW, targetH) {
+    const el = getElements();
 
     // 2. Read dynamic inputs & options
     const valInstansi = (el.instansi.value || '').trim() || 'UPTD Puskesmas Telagasari';
@@ -741,15 +807,123 @@ const WatermarkManager = (() => {
     a.remove();
   }
 
+  function stopLiveCamera() {
+    if (liveStream) {
+      liveStream.getTracks().forEach((t) => t.stop());
+      liveStream = null;
+    }
+    liveCameraActive = false;
+    const { liveVideo } = getElements();
+    if (liveVideo) {
+      liveVideo.srcObject = null;
+    }
+  }
+
+  async function startLiveCamera() {
+    const { liveVideo, liveFallback, liveFallbackMsg } = getElements();
+    if (!liveVideo) return;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      liveCameraActive = false;
+      if (liveFallback) liveFallback.classList.remove('hidden');
+      if (liveFallbackMsg) {
+        liveFallbackMsg.textContent = 'Browser tidak mendukung kamera live. Gunakan tombol "Buka Kamera HP" atau "Galeri".';
+      }
+      renderLiveOverlay();
+      return;
+    }
+
+    stopLiveCamera();
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        },
+        audio: false
+      });
+
+      liveStream = stream;
+      liveCameraActive = true;
+      liveVideo.srcObject = stream;
+      if (facingMode === 'user') {
+        liveVideo.classList.add('mirror-front');
+      } else {
+        liveVideo.classList.remove('mirror-front');
+      }
+
+      if (liveFallback) liveFallback.classList.add('hidden');
+      liveVideo.onloadedmetadata = () => {
+        liveVideo.play().catch(() => {});
+        renderLiveOverlay();
+      };
+      renderLiveOverlay();
+    } catch (err) {
+      liveCameraActive = false;
+      if (liveFallback) liveFallback.classList.remove('hidden');
+      if (liveFallbackMsg) {
+        liveFallbackMsg.textContent = err && err.name === 'NotAllowedError'
+          ? 'Izin kamera ditolak. Aktifkan izin kamera di browser atau ketuk "Buka Kamera HP".'
+          : 'Kamera live tidak tersedia. Ketuk "Buka Kamera HP" untuk memotret.';
+      }
+      renderLiveOverlay();
+    }
+  }
+
+  function switchCamera() {
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    startLiveCamera();
+  }
+
+  function snapLivePhoto() {
+    const { liveVideo, previewWrap, cameraError } = getElements();
+    const inputCam = document.getElementById('input-camera');
+
+    if (!liveCameraActive || !liveVideo || !liveVideo.videoWidth) {
+      if (inputCam) inputCam.click();
+      return;
+    }
+
+    if (cameraError) cameraError.classList.add('hidden');
+
+    const vw = liveVideo.videoWidth;
+    const vh = liveVideo.videoHeight;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = vw;
+    offscreen.height = vh;
+    const offCtx = offscreen.getContext('2d');
+
+    if (facingMode === 'user') {
+      offCtx.translate(vw, 0);
+      offCtx.scale(-1, 1);
+    }
+    offCtx.drawImage(liveVideo, 0, 0, vw, vh);
+
+    const img = new Image();
+    img.onload = () => {
+      rawImage = img;
+      if (previewWrap) previewWrap.classList.remove('hidden');
+      renderWatermark();
+    };
+    img.src = offscreen.toDataURL('image/jpeg', 0.92);
+  }
+
   function clearPhoto() {
     rawImage = null;
     const { canvas, previewWrap, cameraError } = getElements();
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    previewWrap.classList.add('hidden');
-    cameraError.classList.add('hidden');
-    document.getElementById('input-camera').value = '';
-    document.getElementById('input-gallery').value = '';
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    if (previewWrap) previewWrap.classList.add('hidden');
+    if (cameraError) cameraError.classList.add('hidden');
+    const inputCam = document.getElementById('input-camera');
+    const inputGal = document.getElementById('input-gallery');
+    if (inputCam) inputCam.value = '';
+    if (inputGal) inputGal.value = '';
+    updateFormPhotoUI();
   }
 
   function hasPhoto() {
@@ -757,23 +931,33 @@ const WatermarkManager = (() => {
   }
 
   function initListeners() {
-    const btnCam = document.getElementById('btn-open-camera');
     const btnGal = document.getElementById('btn-open-gallery');
+    const btnFormGal = document.getElementById('btn-form-gallery');
     const inputCam = document.getElementById('input-camera');
     const inputGal = document.getElementById('input-gallery');
     const btnRefreshGps = document.getElementById('btn-refresh-gps');
+    const btnCamRefreshGps = document.getElementById('btn-cam-refresh-gps');
     const btnDownload = document.getElementById('btn-download-photo');
     const btnRemove = document.getElementById('btn-remove-photo');
+
+    const btnShutter = document.getElementById('btn-shutter');
+    const btnSwitchCam = document.getElementById('btn-switch-camera');
+    const btnRetryLive = document.getElementById('btn-retry-live-camera');
+    const btnFallbackNative = document.getElementById('btn-fallback-native-camera');
 
     const btnUploadLogo = document.getElementById('btn-upload-logo');
     const inputCustomLogo = document.getElementById('wm-custom-logo');
     const btnResetLogo = document.getElementById('btn-reset-logo');
 
-    btnCam.addEventListener('click', () => inputCam.click());
-    btnGal.addEventListener('click', () => inputGal.click());
+    if (btnGal) btnGal.addEventListener('click', () => inputGal.click());
+    if (btnFormGal) btnFormGal.addEventListener('click', () => inputGal.click());
+    if (btnShutter) btnShutter.addEventListener('click', snapLivePhoto);
+    if (btnSwitchCam) btnSwitchCam.addEventListener('click', switchCamera);
+    if (btnRetryLive) btnRetryLive.addEventListener('click', startLiveCamera);
+    if (btnFallbackNative && inputCam) btnFallbackNative.addEventListener('click', () => inputCam.click());
 
-    inputCam.addEventListener('change', (e) => handleFileSelect(e.target.files[0]));
-    inputGal.addEventListener('change', (e) => handleFileSelect(e.target.files[0]));
+    if (inputCam) inputCam.addEventListener('change', (e) => handleFileSelect(e.target.files[0]));
+    if (inputGal) inputGal.addEventListener('change', (e) => handleFileSelect(e.target.files[0]));
 
     if (btnUploadLogo && inputCustomLogo) {
       btnUploadLogo.addEventListener('click', () => inputCustomLogo.click());
@@ -783,18 +967,39 @@ const WatermarkManager = (() => {
       btnResetLogo.addEventListener('click', resetCustomLogo);
     }
 
-    btnRefreshGps.addEventListener('click', fetchGPS);
-    btnDownload.addEventListener('click', downloadPhoto);
-    btnRemove.addEventListener('click', clearPhoto);
+    if (btnRefreshGps) btnRefreshGps.addEventListener('click', fetchGPS);
+    if (btnCamRefreshGps) btnCamRefreshGps.addEventListener('click', fetchGPS);
+    if (btnDownload) btnDownload.addEventListener('click', downloadPhoto);
+    if (btnRemove) btnRemove.addEventListener('click', clearPhoto);
+
+    // Stamp Settings Modal listeners
+    const stampModal = document.getElementById('stamp-settings-modal');
+    const openStamp = () => stampModal && stampModal.classList.remove('hidden');
+    const closeStamp = () => stampModal && stampModal.classList.add('hidden');
+    ['btn-open-stamp-settings', 'btn-preview-stamp-settings', 'btn-form-stamp-settings'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.addEventListener('click', openStamp);
+    });
+    ['btn-close-stamp-settings', 'btn-done-stamp-settings'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.addEventListener('click', closeStamp);
+    });
+    if (stampModal) {
+      stampModal.addEventListener('click', (e) => {
+        if (e.target === stampModal) closeStamp();
+      });
+    }
 
     // Map Picker Modal listeners
     const btnOpenPicker = document.getElementById('btn-open-map-picker');
+    const btnCamMapPicker = document.getElementById('btn-cam-map-picker');
     const btnClosePicker = document.getElementById('btn-close-map-picker');
     const btnCancelPicker = document.getElementById('btn-cancel-map-picker');
     const btnApplyPicker = document.getElementById('btn-apply-map-picker');
     const pickerModal = document.getElementById('map-picker-modal');
 
     if (btnOpenPicker) btnOpenPicker.addEventListener('click', openMapPicker);
+    if (btnCamMapPicker) btnCamMapPicker.addEventListener('click', openMapPicker);
     if (btnClosePicker) btnClosePicker.addEventListener('click', () => pickerModal.classList.add('hidden'));
     if (btnCancelPicker) btnCancelPicker.addEventListener('click', () => pickerModal.classList.add('hidden'));
     if (btnApplyPicker) {
@@ -805,8 +1010,10 @@ const WatermarkManager = (() => {
         if (pickerAddress && alamatGps) {
           alamatGps.value = pickerAddress;
         }
-        gpsBadge.textContent = 'Dipilih di Peta';
-        gpsBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-medblue-100 text-medblue-700';
+        if (gpsBadge) {
+          gpsBadge.textContent = 'Dipilih di Peta';
+          gpsBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-medblue-500/80 text-white border border-white/20';
+        }
         pickerModal.classList.add('hidden');
         renderWatermark();
       });
@@ -857,6 +1064,9 @@ const WatermarkManager = (() => {
     init: initListeners,
     fetchGPS,
     renderWatermark,
+    renderLiveOverlay,
+    startLiveCamera,
+    stopLiveCamera,
     getWatermarkedDataURL,
     computeValidityCode,
     clearPhoto,

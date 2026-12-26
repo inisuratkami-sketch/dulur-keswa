@@ -53,61 +53,201 @@
 
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+<body class="bg-slate-950 sm:bg-slate-100 text-slate-800 min-h-[100dvh] flex flex-col">
 
   <!-- APP SHELL (Hidden when printing) -->
-  <div id="app-shell" class="flex-1 flex flex-col max-w-4xl w-full mx-auto bg-white sm:shadow-2xl sm:my-4 sm:rounded-3xl overflow-hidden border border-teal-100/80">
+  <div id="app-shell" class="flex-1 flex flex-col max-w-4xl w-full mx-auto bg-white sm:shadow-2xl sm:my-3 sm:rounded-3xl overflow-hidden border border-teal-100/80 h-[100dvh] sm:h-[calc(100dvh-1.5rem)]">
 
-    <!-- HEADER -->
-    <header class="relative overflow-hidden bg-gradient-to-br from-tosca-700 via-teal-600 to-medblue-600 text-white px-4 py-5 sm:px-6 shadow-lg">
-      <!-- Subtle decorative background circles -->
+    <!-- COMPACT HEADER (Shown on Data Kunjungan & Dashboard tabs; hidden on full-screen Camera tab) -->
+    <header id="app-header" class="hidden relative overflow-hidden bg-gradient-to-br from-tosca-700 via-teal-600 to-medblue-600 text-white px-4 py-3.5 sm:px-6 shadow-md shrink-0">
       <div class="pointer-events-none absolute -top-10 -right-10 w-40 h-40 rounded-full bg-white/10 blur-xl"></div>
-      <div class="pointer-events-none absolute -bottom-12 -left-8 w-36 h-36 rounded-full bg-medblue-500/20 blur-xl"></div>
-
       <div class="relative flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3.5">
-          <div class="w-12 h-12 rounded-2xl bg-white/95 shadow-md ring-2 ring-white/30 flex items-center justify-center shrink-0">
-            <svg class="w-7 h-7 text-tosca-600" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-white/95 shadow-md ring-2 ring-white/30 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6 text-tosca-600" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">DULUR KESWA</h1>
-              <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 border border-white/25 backdrop-blur-sm">PWA</span>
+              <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight">DULUR KESWA</h1>
+              <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 border border-white/25">PWA</span>
             </div>
-            <p class="text-xs sm:text-sm text-teal-50/95 font-medium leading-snug">Data Kunjungan Lapangan &amp; Urusan Kesehatan Jiwa</p>
+            <p id="header-subtitle" class="text-[11px] sm:text-xs text-teal-50/95 font-medium leading-snug">Data Kunjungan Lapangan &amp; Urusan Kesehatan Jiwa</p>
           </div>
         </div>
-        <button id="btn-install-pwa" type="button" class="hidden text-xs font-bold bg-white text-tosca-700 hover:bg-teal-50 px-3.5 py-2 rounded-xl shadow-sm transition shrink-0">
-          + Install App
+        <button id="btn-install-pwa-header" type="button" class="hidden text-xs font-bold bg-white text-tosca-700 hover:bg-teal-50 px-3 py-1.5 rounded-xl shadow-sm transition shrink-0">
+          + Install
         </button>
       </div>
-
-      <!-- NAVIGATION TABS -->
-      <nav class="relative mt-4 grid grid-cols-2 gap-2 bg-slate-900/20 backdrop-blur-sm p-1.5 rounded-2xl border border-white/15" role="tablist">
-        <button id="tab-btn-input" type="button" role="tab" aria-selected="true"
-          class="tab-btn py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition bg-white text-tosca-700 shadow-sm">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-          </svg>
-          <span>Input Kunjungan</span>
-        </button>
-        <button id="tab-btn-dashboard" type="button" role="tab" aria-selected="false"
-          class="tab-btn py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition text-white/90 hover:bg-white/10">
-          <svg id="tab-lock-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-          </svg>
-          <span>Dashboard &amp; Peta</span>
-        </button>
-      </nav>
     </header>
 
     <!-- MAIN CONTENT -->
-    <main class="flex-1 p-4 sm:p-6 bg-slate-50/60">
+    <main class="flex-1 flex flex-col min-h-0 overflow-hidden bg-slate-50/60">
 
-      <!-- ==================== TAB 1: FORM INPUT KUNJUNGAN ==================== -->
-      <section id="tab-panel-input" class="tab-panel space-y-5">
+      <!-- ==================== TAB 1 (DEFAULT): LIVE KAMERA STAMP ==================== -->
+      <section id="tab-panel-camera" class="tab-panel relative flex-1 flex flex-col bg-slate-950 overflow-hidden select-none">
+
+        <!-- Live WebRTC Camera Video -->
+        <video id="live-camera-video" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover"></video>
+
+        <!-- Live Watermark Stamp Overlay (Matches final output 1:1) -->
+        <canvas id="live-stamp-overlay" class="pointer-events-none absolute inset-0 w-full h-full object-contain"></canvas>
+
+        <!-- Fallback if WebRTC camera unavailable / denied -->
+        <div id="live-camera-fallback" class="hidden absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 to-slate-950 text-white space-y-4">
+          <div class="w-16 h-16 rounded-2xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center text-teal-300">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </div>
+          <div class="max-w-xs space-y-1">
+            <h2 class="text-base font-extrabold">Kamera Live Tidak Aktif</h2>
+            <p id="live-camera-fallback-msg" class="text-xs text-slate-300">Izinkan akses kamera browser atau gunakan kamera bawaan perangkat untuk mengambil foto stamp.</p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2.5 w-full max-w-xs">
+            <button type="button" id="btn-retry-live-camera"
+              class="flex-1 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold transition">
+              Coba Kamera Live
+            </button>
+            <button type="button" id="btn-fallback-native-camera"
+              class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-tosca-500 to-medblue-500 text-white text-xs font-bold shadow-lg transition">
+              Buka Kamera HP
+            </button>
+          </div>
+        </div>
+
+        <!-- Top Floating HUD -->
+        <div id="camera-top-hud" class="relative z-20 flex items-center justify-between gap-2 p-3 sm:p-4 bg-gradient-to-b from-slate-950/75 via-slate-950/35 to-transparent">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-tosca-500 to-medblue-500 flex items-center justify-center shadow-md shrink-0">
+              <svg class="w-4.5 h-4.5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <p class="text-xs font-extrabold text-white tracking-wide leading-none">DULUR KESWA</p>
+              <button type="button" id="btn-cam-refresh-gps" title="Ketuk untuk perbarui GPS" class="mt-1 flex items-center gap-1 text-left">
+                <span id="gps-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-200 border border-white/15 backdrop-blur-sm">
+                  Mencari GPS...
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btn-install-pwa" type="button" class="hidden text-[11px] font-bold bg-white text-tosca-700 hover:bg-teal-50 px-2.5 py-1.5 rounded-xl shadow-sm transition">
+              + Install
+            </button>
+            <button type="button" id="btn-cam-map-picker" title="Pilih Lokasi di Peta"
+              class="w-9 h-9 rounded-xl bg-slate-900/60 hover:bg-slate-900/85 text-white border border-white/20 backdrop-blur-md flex items-center justify-center transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+              </svg>
+            </button>
+            <button type="button" id="btn-switch-camera" title="Ganti Kamera Depan/Belakang"
+              class="w-9 h-9 rounded-xl bg-slate-900/60 hover:bg-slate-900/85 text-white border border-white/20 backdrop-blur-md flex items-center justify-center transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Floating Controls (Shutter, Gallery, Stamp Settings, Quick Patient Chip) -->
+        <div id="camera-bottom-hud" class="relative z-20 mt-auto p-3 sm:p-4 bg-gradient-to-t from-slate-950/85 via-slate-950/50 to-transparent space-y-3">
+          <!-- Quick Patient Info Pill -->
+          <div class="flex justify-center">
+            <button type="button" id="btn-quick-patient-info"
+              class="max-w-full inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/70 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md text-[11px] font-medium transition truncate">
+              <span class="w-2 h-2 rounded-full bg-teal-400 shrink-0"></span>
+              <span id="cam-quick-info-text" class="truncate">Pasien: Belum diisi • Ketuk untuk isi data</span>
+              <svg class="w-3.5 h-3.5 text-teal-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Shutter Row -->
+          <div class="flex items-center justify-around max-w-sm mx-auto">
+            <!-- Gallery -->
+            <button type="button" id="btn-open-gallery" class="flex flex-col items-center gap-1 text-white/90 hover:text-white transition">
+              <span class="w-11 h-11 rounded-2xl bg-slate-900/70 border border-white/20 backdrop-blur-md flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+              </span>
+              <span class="text-[10px] font-semibold">Galeri</span>
+            </button>
+
+            <!-- Main Shutter -->
+            <button type="button" id="btn-shutter" aria-label="Ambil Foto Stamp" class="shutter-btn flex items-center justify-center">
+              <span class="shutter-btn-inner block"></span>
+            </button>
+
+            <!-- Stamp Settings -->
+            <button type="button" id="btn-open-stamp-settings" class="flex flex-col items-center gap-1 text-white/90 hover:text-white transition">
+              <span class="w-11 h-11 rounded-2xl bg-slate-900/70 border border-white/20 backdrop-blur-md flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                </svg>
+              </span>
+              <span class="text-[10px] font-semibold">Atur Stamp</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Captured Photo Preview Overlay (Shown after shutter / gallery pick) -->
+        <div id="photo-preview-wrap" class="hidden absolute inset-0 z-30 bg-slate-950 flex flex-col">
+          <div class="flex items-center justify-between px-4 py-3 bg-slate-900/90 border-b border-white/10">
+            <span class="text-xs font-bold text-teal-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              Hasil Foto Stamp Siap
+            </span>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btn-preview-stamp-settings"
+                class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white/10 text-white hover:bg-white/20 transition">
+                Edit Stamp
+              </button>
+              <button type="button" id="btn-remove-photo"
+                class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 transition">
+                Foto Ulang
+              </button>
+            </div>
+          </div>
+
+          <div class="flex-1 min-h-0 flex items-center justify-center p-3 overflow-auto">
+            <canvas id="watermark-canvas" class="max-w-full max-h-full rounded-xl shadow-2xl border border-white/10 bg-slate-900"></canvas>
+          </div>
+
+          <div class="p-3 sm:p-4 bg-slate-900/95 border-t border-white/10 grid grid-cols-2 gap-2.5">
+            <button type="button" id="btn-download-photo"
+              class="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs sm:text-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Unduh Foto
+            </button>
+            <button type="button" id="btn-go-save-visit"
+              class="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-tosca-500 to-medblue-500 text-white font-bold text-xs sm:text-sm shadow-lg hover:opacity-95 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              Simpan Kunjungan
+            </button>
+          </div>
+        </div>
+
+        <p id="camera-error" class="hidden absolute top-16 left-4 right-4 z-30 text-xs text-rose-200 bg-rose-950/90 border border-rose-500/40 rounded-xl p-3"></p>
+      </section>
+
+      <!-- Hidden File Inputs (Shared by Camera Fallback, Gallery & Form) -->
+      <input type="file" id="input-camera" accept="image/*" capture="environment" class="hidden" />
+      <input type="file" id="input-gallery" accept="image/*" class="hidden" />
+
+      <!-- ==================== TAB 2: FORM INPUT KUNJUNGAN ==================== -->
+      <section id="tab-panel-input" class="tab-panel hidden flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
         <form id="visit-form" class="space-y-5" novalidate>
 
           <!-- Card 1: Metadata Kunjungan (Editable) -->
@@ -308,16 +448,17 @@
             </div>
           </div>
 
-          <!-- Card 3: Kamera, GPS & Live Auto-Watermark -->
+          <!-- Card 3: Koordinat GPS & Lampiran Foto Stamp -->
           <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-teal-100/80 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h2 class="text-sm sm:text-base font-bold text-tosca-800 flex items-center gap-2">
                 <span class="w-2 h-5 rounded-full bg-gradient-to-b from-tosca-500 to-medblue-500"></span>
-                Dokumentasi Foto &amp; Koordinat GPS
+                Koordinat GPS &amp; Foto Dokumentasi
               </h2>
-              <span id="gps-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                Mencari GPS...
-              </span>
+              <button type="button" id="btn-form-stamp-settings"
+                class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-teal-50 text-tosca-700 border border-teal-200 hover:bg-teal-100 transition">
+                Atur Stamp
+              </button>
             </div>
 
             <!-- GPS Manual / Auto Coordinates -->
@@ -360,147 +501,39 @@
               <p id="gps-message" class="text-[11px] text-slate-500 hidden"></p>
             </div>
 
-            <!-- Camera & Gallery Buttons -->
-            <input type="file" id="input-camera" accept="image/*" capture="environment" class="hidden" />
-            <input type="file" id="input-gallery" accept="image/*" class="hidden" />
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button type="button" id="btn-open-camera"
-                class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-tosca-600 to-medblue-600 text-white font-bold text-sm shadow-md hover:opacity-95 active:scale-[0.99] transition">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-                Ambil Foto Dokumentasi
-              </button>
-
-              <button type="button" id="btn-open-gallery"
-                class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-teal-50 text-tosca-800 border border-teal-200 font-bold text-sm hover:bg-teal-100 active:scale-[0.99] transition">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-                Pilih dari Galeri
-              </button>
-            </div>
-
-            <p id="camera-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3"></p>
-
-            <!-- Opsi Watermark (Geotag, Font, Logo & Validitas) -->
-            <div class="bg-gradient-to-br from-teal-50/70 to-medblue-50/50 rounded-2xl p-3.5 border border-teal-100 space-y-3">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-tosca-800 flex items-center gap-1.5">
-                  <svg class="w-4 h-4 text-tosca-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-                  </svg>
-                  Pengaturan Watermark (Geotag &amp; Validitas)
-                </span>
+            <!-- Foto Stamp Attachment Status -->
+            <div id="form-photo-status-card" class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-700">Foto Dokumentasi Stamp</span>
+                <span id="form-photo-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Belum Ada Foto</span>
               </div>
 
-              <!-- Slider Ukuran Font (Kotak otomatis menyesuaikan) -->
-              <div class="bg-white rounded-xl p-2.5 border border-slate-200 space-y-1.5">
-                <div class="flex items-center justify-between text-xs">
-                  <label for="wm-font-scale" class="font-bold text-slate-700">Ukuran Font &amp; Kotak Watermark</label>
-                  <span id="wm-font-label" class="font-extrabold text-tosca-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">100%</span>
-                </div>
-                <input type="range" id="wm-font-scale" min="0.7" max="1.5" step="0.05" value="1"
-                  class="w-full accent-teal-600 cursor-pointer" />
-                <div class="flex justify-between text-[10px] text-slate-400 font-medium">
-                  <span>Kecil (70%)</span>
-                  <span>Normal (100%)</span>
-                  <span>Besar (150%)</span>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
-                  <input type="checkbox" id="wm-show-map" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
-                  <span class="font-medium text-slate-700">Peta Mini (OSM)</span>
-                </label>
-                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
-                  <input type="checkbox" id="wm-show-address" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
-                  <span class="font-medium text-slate-700">Lokasi / Desa</span>
-                </label>
-                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
-                  <input type="checkbox" id="wm-show-status" class="rounded text-tosca-600 focus:ring-tosca-500" />
-                  <span class="font-medium text-slate-700">Status &amp; Kondisi</span>
-                </label>
-                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
-                  <input type="checkbox" id="wm-show-validity" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
-                  <span class="font-medium text-slate-700">Kode Validitas</span>
-                </label>
-                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
-                  <input type="checkbox" id="wm-show-patient" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
-                  <span class="font-medium text-slate-700">Nama Pasien</span>
-                </label>
-                <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
-                  <input type="checkbox" id="wm-show-logo" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
-                  <span class="font-medium text-slate-700">Logo Watermark</span>
-                </label>
-              </div>
-
-              <!-- Upload Logo Custom -->
-              <div class="bg-white rounded-xl p-2.5 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                <div class="text-[11px] text-slate-600">
-                  <span class="font-bold block text-slate-700">Logo Watermark:</span>
-                  <span id="wm-logo-status">Logo Default DULUR KESWA</span>
-                </div>
-                <div class="flex items-center gap-1.5">
-                  <input type="file" id="wm-custom-logo" accept="image/*" class="hidden" />
-                  <button type="button" id="btn-upload-logo"
-                    class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-medblue-50 text-medblue-700 border border-medblue-200 hover:bg-medblue-100 transition">
-                    Pilih Logo
-                  </button>
-                  <button type="button" id="btn-reset-logo"
-                    class="hidden text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
-                    Default
-                  </button>
-                </div>
+              <div id="form-photo-thumb-wrap" class="hidden">
+                <img id="form-photo-thumb" src="" alt="Preview Foto Stamp" class="w-full max-h-56 object-contain rounded-lg bg-slate-900 border border-slate-200" />
               </div>
 
               <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label for="wm-position" class="block text-[11px] font-semibold text-slate-500 mb-1">Posisi Watermark</label>
-                  <select id="wm-position" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-tosca-500">
-                    <option value="bottom-left" selected>Kiri Bawah</option>
-                    <option value="bottom-right">Kanan Bawah</option>
-                    <option value="top-left">Kiri Atas</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="wm-opacity" class="block text-[11px] font-semibold text-slate-500 mb-1">Latar Kotak</label>
-                  <select id="wm-opacity" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-tosca-500">
-                    <option value="0.74" selected>Semi-Transparan (75%)</option>
-                    <option value="0.90">Pekat (90%)</option>
-                    <option value="0.50">Tipis (50%)</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <!-- Watermark Preview -->
-            <div id="photo-preview-wrap" class="hidden space-y-3 pt-2">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-tosca-700 flex items-center gap-1.5">
-                  <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  Live Watermark Aktif (Otomatis ikut input terbaru)
-                </span>
-                <button type="button" id="btn-remove-photo" class="text-xs font-semibold text-rose-600 hover:underline">
-                  Hapus Foto
+                <button type="button" id="btn-open-camera"
+                  class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-gradient-to-r from-tosca-600 to-medblue-600 text-white font-bold text-xs shadow-sm hover:opacity-95 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  <span id="btn-open-camera-label">Buka Kamera Stamp</span>
+                </button>
+                <button type="button" id="btn-form-gallery"
+                  class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-teal-50 text-tosca-800 border border-teal-200 font-bold text-xs hover:bg-teal-100 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  Pilih dari Galeri
                 </button>
               </div>
-              <canvas id="watermark-canvas" class="w-full rounded-xl shadow-md border border-slate-200 bg-slate-900"></canvas>
-              <button type="button" id="btn-download-photo"
-                class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-medblue-50 text-medblue-700 border border-medblue-200 font-bold text-xs sm:text-sm hover:bg-medblue-100 transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                Unduh Foto Watermark
-              </button>
             </div>
           </div>
 
           <!-- Submit Button -->
-          <div class="pt-1">
+          <div class="pt-1 pb-2">
             <button type="submit" id="btn-submit-visit"
               class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-tosca-600 to-medblue-600 text-white font-extrabold text-base shadow-lg shadow-teal-600/25 hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -512,8 +545,8 @@
         </form>
       </section>
 
-      <!-- ==================== TAB 2: DASHBOARD & PETA ==================== -->
-      <section id="tab-panel-dashboard" class="tab-panel hidden space-y-5">
+      <!-- ==================== TAB 3: DASHBOARD & PETA ==================== -->
+      <section id="tab-panel-dashboard" class="tab-panel hidden flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
 
         <!-- ADMIN LOGIN GATE -->
         <div id="admin-login-view" class="max-w-md mx-auto bg-white rounded-2xl p-6 shadow-sm border border-teal-100 my-4">
@@ -693,10 +726,133 @@
       </section>
     </main>
 
-    <!-- FOOTER -->
-    <footer class="bg-white border-t border-slate-200 px-4 py-3.5 text-center text-xs text-slate-500 font-medium">
-      Dikembangkan oleh <span class="text-tosca-700 font-bold">Nurdin, A.Md.Kep., SKM.</span> | Program Kesehatan Jiwa
-    </footer>
+    <!-- BOTTOM NAVIGATION BAR (3 Menu Utama) -->
+    <nav id="bottom-nav" class="shrink-0 bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-3 gap-1 z-30" role="tablist">
+      <button id="tab-btn-camera" type="button" role="tab" aria-selected="true"
+        class="tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition bg-teal-50 text-tosca-700">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span>Kamera</span>
+      </button>
+
+      <button id="tab-btn-input" type="button" role="tab" aria-selected="false"
+        class="tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition text-slate-500 hover:bg-slate-50">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+        </svg>
+        <span>Data Kunjungan</span>
+      </button>
+
+      <button id="tab-btn-dashboard" type="button" role="tab" aria-selected="false"
+        class="tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition text-slate-500 hover:bg-slate-50">
+        <svg id="tab-lock-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+        <span>Dashboard</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODAL: PENGATURAN STAMP WATERMARK ==================== -->
+  <div id="stamp-settings-modal" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 no-print">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 shadow-2xl border border-teal-100 space-y-3.5 max-h-[88dvh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h3 class="text-sm sm:text-base font-extrabold text-tosca-800 flex items-center gap-2">
+          <svg class="w-4 h-4 text-tosca-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          Pengaturan Stamp Watermark
+        </h3>
+        <button type="button" id="btn-close-stamp-settings" class="text-slate-400 hover:text-slate-600 font-bold text-xl leading-none px-1">&times;</button>
+      </div>
+
+      <!-- Slider Ukuran Font -->
+      <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <label for="wm-font-scale" class="font-bold text-slate-700">Ukuran Font &amp; Kotak Stamp</label>
+          <span id="wm-font-label" class="font-extrabold text-tosca-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">100%</span>
+        </div>
+        <input type="range" id="wm-font-scale" min="0.7" max="1.5" step="0.05" value="1"
+          class="w-full accent-teal-600 cursor-pointer" />
+        <div class="flex justify-between text-[10px] text-slate-400 font-medium">
+          <span>Kecil (70%)</span>
+          <span>Normal (100%)</span>
+          <span>Besar (150%)</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <label class="flex items-center gap-2 bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
+          <input type="checkbox" id="wm-show-map" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
+          <span class="font-medium text-slate-700">Peta Mini (OSM)</span>
+        </label>
+        <label class="flex items-center gap-2 bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
+          <input type="checkbox" id="wm-show-address" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
+          <span class="font-medium text-slate-700">Lokasi / Desa</span>
+        </label>
+        <label class="flex items-center gap-2 bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
+          <input type="checkbox" id="wm-show-status" class="rounded text-tosca-600 focus:ring-tosca-500" />
+          <span class="font-medium text-slate-700">Status &amp; Kondisi</span>
+        </label>
+        <label class="flex items-center gap-2 bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
+          <input type="checkbox" id="wm-show-validity" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
+          <span class="font-medium text-slate-700">Kode Validitas</span>
+        </label>
+        <label class="flex items-center gap-2 bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
+          <input type="checkbox" id="wm-show-patient" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
+          <span class="font-medium text-slate-700">Nama Pasien</span>
+        </label>
+        <label class="flex items-center gap-2 bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer hover:border-teal-300 transition">
+          <input type="checkbox" id="wm-show-logo" checked class="rounded text-tosca-600 focus:ring-tosca-500" />
+          <span class="font-medium text-slate-700">Logo Stamp</span>
+        </label>
+      </div>
+
+      <!-- Upload Logo Custom -->
+      <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div class="text-[11px] text-slate-600">
+          <span class="font-bold block text-slate-700">Logo Stamp:</span>
+          <span id="wm-logo-status">Logo Default DULUR KESWA</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input type="file" id="wm-custom-logo" accept="image/*" class="hidden" />
+          <button type="button" id="btn-upload-logo"
+            class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-medblue-50 text-medblue-700 border border-medblue-200 hover:bg-medblue-100 transition">
+            Pilih Logo
+          </button>
+          <button type="button" id="btn-reset-logo"
+            class="hidden text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
+            Default
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="wm-position" class="block text-[11px] font-semibold text-slate-500 mb-1">Posisi Stamp</label>
+          <select id="wm-position" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-tosca-500">
+            <option value="bottom-left" selected>Kiri Bawah</option>
+            <option value="bottom-right">Kanan Bawah</option>
+            <option value="top-left">Kiri Atas</option>
+          </select>
+        </div>
+        <div>
+          <label for="wm-opacity" class="block text-[11px] font-semibold text-slate-500 mb-1">Latar Kotak</label>
+          <select id="wm-opacity" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-tosca-500">
+            <option value="0.74" selected>Semi-Transparan (75%)</option>
+            <option value="0.90">Pekat (90%)</option>
+            <option value="0.50">Tipis (50%)</option>
+          </select>
+        </div>
+      </div>
+
+      <button type="button" id="btn-done-stamp-settings"
+        class="w-full py-2.5 rounded-xl bg-gradient-to-r from-tosca-600 to-medblue-600 text-white font-bold text-xs shadow-sm hover:opacity-95 transition">
+        Selesai
+      </button>
+    </div>
   </div>
 
   <!-- ==================== MODAL: SUKSES & COUNTDOWN 10 DETIK ==================== -->

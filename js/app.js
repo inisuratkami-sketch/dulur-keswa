@@ -25,6 +25,9 @@
     return `${map.year}-${map.month}-${map.day}T${map.hour}:${map.minute}`;
   }
 
+  let currentTab = 'camera';
+  let manualTimeEdited = false;
+
   function setDefaultVisitTime() {
     const waktuInput = document.getElementById('waktu-kunjungan');
     if (waktuInput) {
@@ -33,26 +36,72 @@
     }
   }
 
+  function updateQuickPatientPill() {
+    const pillText = document.getElementById('cam-quick-info-text');
+    if (!pillText) return;
+    const nama = (document.getElementById('nama-pasien')?.value || '').trim();
+    const desaSel = document.getElementById('desa')?.value || '';
+    const desaLain = (document.getElementById('desa-lainnya')?.value || '').trim();
+    const desa = desaSel === 'Lainnya' ? desaLain : desaSel;
+
+    if (nama || desa) {
+      const parts = [];
+      parts.push(`Pasien: ${nama || 'Belum diisi'}`);
+      if (desa) parts.push(`Desa ${desa}`);
+      pillText.textContent = parts.join(' • ');
+    } else {
+      pillText.textContent = 'Pasien: Belum diisi • Ketuk untuk isi data';
+    }
+  }
+
   function switchTab(target) {
+    currentTab = target;
+    const header = document.getElementById('app-header');
+    const subtitle = document.getElementById('header-subtitle');
+
+    const btnCamera = document.getElementById('tab-btn-camera');
     const btnInput = document.getElementById('tab-btn-input');
     const btnDash = document.getElementById('tab-btn-dashboard');
+
+    const panelCamera = document.getElementById('tab-panel-camera');
     const panelInput = document.getElementById('tab-panel-input');
     const panelDash = document.getElementById('tab-panel-dashboard');
 
-    if (target === 'input') {
+    const activeClass = 'tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition bg-teal-50 text-tosca-700';
+    const inactiveClass = 'tab-btn py-2 px-2 rounded-xl text-[11px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition text-slate-500 hover:bg-slate-50';
+
+    panelCamera.classList.add('hidden');
+    panelInput.classList.add('hidden');
+    panelDash.classList.add('hidden');
+
+    btnCamera.className = inactiveClass;
+    btnInput.className = inactiveClass;
+    btnDash.className = inactiveClass;
+
+    btnCamera.setAttribute('aria-selected', 'false');
+    btnInput.setAttribute('aria-selected', 'false');
+    btnDash.setAttribute('aria-selected', 'false');
+
+    if (target === 'camera') {
+      panelCamera.classList.remove('hidden');
+      if (header) header.classList.add('hidden');
+      btnCamera.className = activeClass;
+      btnCamera.setAttribute('aria-selected', 'true');
+      WatermarkManager.startLiveCamera();
+    } else if (target === 'input') {
       panelInput.classList.remove('hidden');
-      panelDash.classList.add('hidden');
-      btnInput.className = 'tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition bg-white text-tosca-700 shadow-sm';
-      btnDash.className = 'tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition text-white/90 hover:bg-white/10';
+      if (header) header.classList.remove('hidden');
+      if (subtitle) subtitle.textContent = 'Form Input Data Kunjungan Pasien';
+      btnInput.className = activeClass;
       btnInput.setAttribute('aria-selected', 'true');
-      btnDash.setAttribute('aria-selected', 'false');
+      WatermarkManager.stopLiveCamera();
     } else {
-      panelInput.classList.add('hidden');
       panelDash.classList.remove('hidden');
-      btnDash.className = 'tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition bg-white text-tosca-700 shadow-sm';
-      btnInput.className = 'tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition text-white/90 hover:bg-white/10';
+      if (header) header.classList.remove('hidden');
+      if (subtitle) subtitle.textContent = 'Dashboard, Peta Sebaran & Ekspor Laporan';
+      btnDash.className = activeClass;
       btnDash.setAttribute('aria-selected', 'true');
-      btnInput.setAttribute('aria-selected', 'false');
+      WatermarkManager.stopLiveCamera();
       DashboardManager.updateAuthUI();
     }
   }
@@ -74,10 +123,12 @@
     document.getElementById('kondisi-tenang').checked = true;
     document.getElementById('catatan').value = '';
 
+    manualTimeEdited = false;
     setDefaultVisitTime();
+    updateQuickPatientPill();
     WatermarkManager.clearPhoto();
     WatermarkManager.fetchGPS();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    switchTab('camera');
   }
 
   function showSuccessModalWithCountdown(syncResult) {
@@ -129,10 +180,34 @@
         desaLainnyaWrap.classList.add('hidden');
         desaLainnyaInput.value = '';
       }
+      updateQuickPatientPill();
     });
 
-    // Reset time button
-    document.getElementById('btn-now-time').addEventListener('click', setDefaultVisitTime);
+    // Live update quick patient pill on camera HUD
+    ['nama-pasien', 'desa-lainnya'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', updateQuickPatientPill);
+    });
+
+    // Reset time button & manual edit tracking
+    const waktuInput = document.getElementById('waktu-kunjungan');
+    if (waktuInput) {
+      waktuInput.addEventListener('input', () => {
+        manualTimeEdited = true;
+      });
+    }
+    document.getElementById('btn-now-time').addEventListener('click', () => {
+      manualTimeEdited = false;
+      setDefaultVisitTime();
+    });
+
+    // Navigation shortcuts between Camera <-> Data Kunjungan
+    const btnQuickInfo = document.getElementById('btn-quick-patient-info');
+    const btnGoSaveVisit = document.getElementById('btn-go-save-visit');
+    const btnOpenCameraFromForm = document.getElementById('btn-open-camera');
+    if (btnQuickInfo) btnQuickInfo.addEventListener('click', () => switchTab('input'));
+    if (btnGoSaveVisit) btnGoSaveVisit.addEventListener('click', () => switchTab('input'));
+    if (btnOpenCameraFromForm) btnOpenCameraFromForm.addEventListener('click', () => switchTab('camera'));
 
     // Submit Visit Form
     const form = document.getElementById('visit-form');
@@ -217,31 +292,49 @@
     }
 
     const installBtn = document.getElementById('btn-install-pwa');
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredInstallPrompt = e;
-      installBtn.classList.remove('hidden');
-    });
-
-    installBtn.addEventListener('click', async () => {
+    const installBtnHeader = document.getElementById('btn-install-pwa-header');
+    const triggerInstall = async () => {
       if (!deferredInstallPrompt) return;
       deferredInstallPrompt.prompt();
       await deferredInstallPrompt.userChoice;
       deferredInstallPrompt = null;
-      installBtn.classList.add('hidden');
+      if (installBtn) installBtn.classList.add('hidden');
+      if (installBtnHeader) installBtnHeader.classList.add('hidden');
+    };
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (installBtn) installBtn.classList.remove('hidden');
+      if (installBtnHeader) installBtnHeader.classList.remove('hidden');
     });
+
+    if (installBtn) installBtn.addEventListener('click', triggerInstall);
+    if (installBtnHeader) installBtnHeader.addEventListener('click', triggerInstall);
   }
 
   document.addEventListener('DOMContentLoaded', async () => {
     await DulurKeswaDB.init();
     setDefaultVisitTime();
+    updateQuickPatientPill();
     WatermarkManager.init();
     WatermarkManager.fetchGPS();
     initFormLogic();
     DashboardManager.init();
     initPWA();
 
+    document.getElementById('tab-btn-camera').addEventListener('click', () => switchTab('camera'));
     document.getElementById('tab-btn-input').addEventListener('click', () => switchTab('input'));
     document.getElementById('tab-btn-dashboard').addEventListener('click', () => switchTab('dashboard'));
+
+    // Default to Camera Stamp view on launch
+    switchTab('camera');
+
+    // Keep live stamp clock fresh while in camera mode
+    setInterval(() => {
+      if (currentTab === 'camera' && !manualTimeEdited && !WatermarkManager.hasPhoto()) {
+        setDefaultVisitTime();
+      }
+    }, 15000);
   });
 })();
