@@ -108,6 +108,9 @@ const WatermarkManager = (() => {
       logoPosition: document.getElementById('wm-logo-position'),
       logoScale: document.getElementById('wm-logo-scale'),
       logoScaleLabel: document.getElementById('wm-logo-scale-label'),
+      mapStyle: document.getElementById('wm-map-style'),
+      mapScale: document.getElementById('wm-map-scale'),
+      mapScaleLabel: document.getElementById('wm-map-scale-label'),
       wmPosition: document.getElementById('wm-position'),
       wmOpacity: document.getElementById('wm-opacity'),
       logoStatus: document.getElementById('wm-logo-status'),
@@ -160,8 +163,10 @@ const WatermarkManager = (() => {
 
   function ensureMiniMapTile(latNum, lngNum) {
     if (Number.isNaN(latNum) || Number.isNaN(lngNum)) return;
+    const { mapStyle: mapStyleEl } = getElements();
+    const mapStyle = mapStyleEl ? mapStyleEl.value : 'osm';
     const { tileX, tileY } = latLngToTileInfo(latNum, lngNum, MAP_ZOOM);
-    const key = `${MAP_ZOOM}/${tileX}/${tileY}`;
+    const key = `${mapStyle}/${MAP_ZOOM}/${tileX}/${tileY}`;
     if (key === cachedTileKey) return;
 
     cachedTileKey = key;
@@ -184,7 +189,13 @@ const WatermarkManager = (() => {
         renderWatermark();
       }
     };
-    img.src = `https://tile.openstreetmap.org/${MAP_ZOOM}/${tileX}/${tileY}.png`;
+    if (mapStyle === 'satelit') {
+      img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${MAP_ZOOM}/${tileY}/${tileX}`;
+    } else if (mapStyle === 'medan') {
+      img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${MAP_ZOOM}/${tileY}/${tileX}`;
+    } else {
+      img.src = `https://tile.openstreetmap.org/${MAP_ZOOM}/${tileX}/${tileY}.png`;
+    }
   }
 
   async function reverseGeocode(latNum, lngNum) {
@@ -281,6 +292,10 @@ const WatermarkManager = (() => {
         maxZoom: 19,
         attribution: '&copy; Esri World Imagery'
       });
+      const esriTopo = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: '&copy; Esri World Topo'
+      });
       const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap'
@@ -289,6 +304,7 @@ const WatermarkManager = (() => {
       esriSat.addTo(pickerMap);
       L.control.layers({
         'Satelit (Esri)': esriSat,
+        'Medan (Topografi)': esriTopo,
         'Peta Jalan (OSM)': osmLayer
       }, null, { position: 'topright' }).addTo(pickerMap);
 
@@ -901,7 +917,11 @@ const WatermarkManager = (() => {
       const padY = Math.max(8, Math.round(fontSize * 0.75));
       const maxBoxWidth = targetW - margin * 2 - sideReserve;
 
-      const mapSize = showMap ? Math.max(64, Math.min(140, Math.round(baseScaleW * 0.14 * Math.min(1.25, Math.max(0.85, fontScale))))) : 0;
+      const mapScale = el.mapScale ? parseFloat(el.mapScale.value) || 1 : 1;
+      if (el.mapScaleLabel) {
+        el.mapScaleLabel.textContent = `${Math.round(mapScale * 100)}%`;
+      }
+      const mapSize = showMap ? Math.max(44, Math.min(Math.round(baseScaleW * 0.34), Math.round(baseScaleW * 0.14 * mapScale))) : 0;
       const mapGap = showMap && lines.length > 0 ? Math.max(8, Math.round(fontSize * 0.8)) : 0;
       const textAreaMaxWidth = Math.max(120, maxBoxWidth - padX * 2 - mapSize - mapGap - 8);
 
@@ -2118,6 +2138,8 @@ const WatermarkManager = (() => {
       'wm-show-logo',
       'wm-logo-position',
       'wm-logo-scale',
+      'wm-map-style',
+      'wm-map-scale',
       'wm-position',
       'wm-opacity'
     ];

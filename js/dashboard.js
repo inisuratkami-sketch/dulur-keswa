@@ -48,6 +48,10 @@ const DashboardManager = (() => {
       maxZoom: 19,
       attribution: '&copy; Esri World Imagery'
     });
+    const esriTopo = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: '&copy; Esri World Topo'
+    });
     const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors'
@@ -56,6 +60,7 @@ const DashboardManager = (() => {
     esriSat.addTo(map);
     L.control.layers({
       'Satelit (Esri)': esriSat,
+      'Medan (Topografi)': esriTopo,
       'Peta Jalan (OSM)': osmLayer
     }, null, { position: 'topright' }).addTo(map);
 
