@@ -120,6 +120,7 @@ const WatermarkManager = (() => {
       mapScaleLabel: document.getElementById('wm-map-scale-label'),
       qrScale: document.getElementById('wm-qr-scale'),
       qrScaleLabel: document.getElementById('wm-qr-scale-label'),
+      wmTemplate: document.getElementById('wm-template'),
       wmPosition: document.getElementById('wm-position'),
       wmOpacity: document.getElementById('wm-opacity'),
       logoStatus: document.getElementById('wm-logo-status'),
@@ -134,6 +135,58 @@ const WatermarkManager = (() => {
     const [year, month, day] = parts[0].split('-');
     const time = parts[1].slice(0, 5);
     return `${day}/${month}/${year} ${time} WIB`;
+  }
+
+  function formatDatePartsWIB(isoLocalValue) {
+    const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    if (!isoLocalValue || !isoLocalValue.includes('T')) {
+      return { time: '--:--', dateLong: '-', dayName: '-', full: '-' };
+    }
+    const [datePart, timePart] = isoLocalValue.split('T');
+    const [y, m, d] = datePart.split('-').map(Number);
+    const time = timePart.slice(0, 5);
+    const dt = new Date(y, (m || 1) - 1, d || 1);
+    const dayName = days[dt.getDay()] || '';
+    const monthName = months[(m || 1) - 1] || '';
+    return {
+      time,
+      dateLong: `${d} ${monthName} ${y}`,
+      dayName,
+      full: `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y} ${time} WIB`
+    };
+  }
+
+  function drawQRInsideBox(ctx, qrX, qrY, qrSize, qrPayload) {
+    if (typeof window.qrcode !== 'function' || qrSize <= 0) return;
+    try {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(qrPayload);
+      qr.make();
+      const count = qr.getModuleCount();
+
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      drawRoundedRect(ctx, qrX, qrY, qrSize, qrSize, 6);
+      ctx.fill();
+
+      const innerPad = Math.max(3, Math.round(qrSize * 0.08));
+      const cellSize = (qrSize - innerPad * 2) / count;
+      ctx.fillStyle = '#0f172a';
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (qr.isDark(r, c)) {
+            ctx.fillRect(
+              qrX + innerPad + c * cellSize,
+              qrY + innerPad + r * cellSize,
+              Math.ceil(cellSize),
+              Math.ceil(cellSize)
+            );
+          }
+        }
+      }
+      ctx.restore();
+    } catch (_) {}
   }
 
   function computeValidityCode() {
@@ -1009,9 +1062,36 @@ const WatermarkManager = (() => {
         if (w > maxTextWidth) maxTextWidth = w;
       });
 
+      const template = el.wmTemplate ? el.wmTemplate.value : 'classic';
+      const dateParts = formatDatePartsWIB(el.waktu.value);
+      const qrPayload = hasCoords
+        ? `https://maps.google.com/?q=${latNum.toFixed(6)},${lngNum.toFixed(6)}`
+        : `DULUR-KESWA:${validityCode}`;
+
+      // Header height for Timemark-style templates
+      let tmHeaderH = 0;
+      let tmHeaderMinW = 0;
+      if (template === 'big-clock') {
+        tmHeaderH = Math.round(fontSize * 3.1);
+        tmHeaderMinW = Math.round(fontSize * 15);
+      } else if (template === 'clean-title') {
+        tmHeaderH = Math.round(fontSize * 2.2);
+        tmHeaderMinW = Math.round(fontSize * 13);
+      } else if (template === 'badge-checkin') {
+        tmHeaderH = Math.round(fontSize * 2.4);
+        tmHeaderMinW = Math.round(fontSize * 14);
+      } else if (template === 'official-card') {
+        tmHeaderH = Math.round(fontSize * 5.2);
+        tmHeaderMinW = Math.round(fontSize * 16);
+      } else if (template === 'report-table') {
+        tmHeaderH = Math.round(fontSize * 2.4);
+        tmHeaderMinW = Math.round(fontSize * 15);
+      }
+
       const textBlockH = wrappedLines.length > 0 ? wrappedLines.length * lineHeight - Math.round(fontSize * 0.25) : 0;
-      const contentH = Math.max(mapSize, qrSize, textBlockH);
-      const boxW = Math.min(maxBoxWidth, maxTextWidth + padX * 2 + mapSize + mapGap + qrSize + qrGap + 10);
+      const bodyH = Math.max(mapSize, qrSize, textBlockH);
+      const contentH = tmHeaderH > 0 ? (tmHeaderH + Math.round(fontSize * 0.5) + bodyH) : bodyH;
+      const boxW = Math.min(maxBoxWidth, Math.max(tmHeaderMinW, maxTextWidth) + padX * 2 + mapSize + mapGap + qrSize + qrGap + 12);
       const boxH = contentH + padY * 2;
 
       let boxX = margin;
@@ -1033,34 +1113,189 @@ const WatermarkManager = (() => {
         boxY = margin;
       }
 
-      // 5. Draw semi-transparent rounded box
       ctx.save();
-      ctx.fillStyle = `rgba(15, 23, 42, ${opacity})`;
-      drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
-      ctx.fill();
 
-      // Left accent strip (teal)
-      ctx.fillStyle = '#14b8a6';
-      ctx.fillRect(boxX, boxY + 6, 4, boxH - 12);
+      // 5. Draw Box Background & Header per Template
+      let accentColor = '#14b8a6';
+      let isLightBody = false;
+
+      if (template === 'official-card') {
+        ctx.fillStyle = `rgba(23, 37, 84, ${Math.max(0.84, opacity)})`;
+        drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 12);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        accentColor = '#f59e0b';
+
+        // Shield icon + Gold title
+        const sSize = Math.round(fontSize * 1.6);
+        const sX = boxX + padX;
+        const sY = boxY + padY;
+        ctx.fillStyle = '#fbbf24';
+        drawRoundedRect(ctx, sX, sY, sSize, sSize, 5);
+        ctx.fill();
+        ctx.fillStyle = '#172554';
+        ctx.font = `800 ${Math.round(fontSize * 1.05)}px "Plus Jakarta Sans", Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('✓', sX + sSize / 2, sY + sSize / 2 + 1);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fde047';
+        ctx.font = `800 ${Math.round(fontSize * 1.3)}px "Plus Jakarta Sans", Arial, sans-serif`;
+        const cardTitle = showBrand ? `DULUR KESWA` : valJudul;
+        ctx.fillText(cardTitle, sX + sSize + 8, sY + sSize / 2, boxW - padX * 2 - sSize - 10);
+
+        // Divider bar
+        const divY = sY + sSize + Math.round(fontSize * 0.45);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.75)';
+        ctx.fillRect(boxX + padX, divY, boxW - padX * 2, 2);
+
+        // Big yellow time + date
+        const timeY = divY + Math.round(fontSize * 0.4);
+        ctx.fillStyle = '#fde047';
+        ctx.font = `800 ${Math.round(fontSize * 2.1)}px "Plus Jakarta Sans", Arial, sans-serif`;
+        ctx.textBaseline = 'top';
+        ctx.fillText(dateParts.time, boxX + padX, timeY);
+        const tW = ctx.measureText(dateParts.time).width;
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.font = `600 ${Math.round(fontSize * 0.92)}px "Plus Jakarta Sans", Arial, sans-serif`;
+        ctx.fillText(`WIB  ${dateParts.dayName}`, boxX + padX + tW + 8, timeY + Math.round(fontSize * 0.2));
+        ctx.fillText(dateParts.dateLong, boxX + padX + tW + 8, timeY + Math.round(fontSize * 1.25));
+      } else if (template === 'report-table') {
+        isLightBody = true;
+        // Light body
+        ctx.fillStyle = `rgba(248, 250, 252, ${Math.max(0.88, opacity)})`;
+        drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(30, 64, 175, 0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Blue Header Bar
+        const hdrH = padY + tmHeaderH;
+        ctx.save();
+        drawRoundedRect(ctx, boxX, boxY, boxW, hdrH, 10);
+        ctx.clip();
+        ctx.fillStyle = '#1d4ed8';
+        ctx.fillRect(boxX, boxY, boxW, hdrH);
+        ctx.restore();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${Math.round(fontSize * 1.25)}px "Plus Jakarta Sans", Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const tblTitle = showTitle ? valJudul : (showBrand ? 'LAPORAN DULUR KESWA' : valInstansi);
+        ctx.fillText(tblTitle, boxX + boxW / 2, boxY + hdrH / 2, boxW - padX * 2);
+        ctx.textAlign = 'left';
+        accentColor = '#1d4ed8';
+      } else {
+        // 'classic', 'big-clock', 'clean-title', 'badge-checkin'
+        const bgAlpha = template === 'classic' ? opacity : Math.max(0.35, opacity * 0.72);
+        ctx.fillStyle = `rgba(15, 23, 42, ${bgAlpha})`;
+        drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
+        ctx.fill();
+
+        if (template === 'classic') {
+          ctx.fillStyle = '#14b8a6';
+          ctx.fillRect(boxX, boxY + 6, 4, boxH - 12);
+        } else {
+          accentColor = '#f59e0b';
+          const hdrX = boxX + padX;
+          const hdrY = boxY + padY;
+
+          if (template === 'big-clock') {
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `800 ${Math.round(fontSize * 2.4)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            ctx.textBaseline = 'top';
+            ctx.textAlign = 'left';
+            ctx.fillText(dateParts.time, hdrX, hdrY);
+            const tW = ctx.measureText(dateParts.time).width;
+
+            ctx.font = `700 ${Math.round(fontSize * 0.85)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            ctx.fillStyle = '#fde047';
+            ctx.fillText('WIB', hdrX + tW + 4, hdrY + Math.round(fontSize * 1.35));
+            const wibW = ctx.measureText('WIB').width;
+
+            const barX = hdrX + tW + wibW + 12;
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(barX, hdrY + 4, 3, tmHeaderH - 8);
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = `600 ${Math.round(fontSize * 0.95)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            ctx.fillText(dateParts.dateLong, barX + 10, hdrY + 4);
+            ctx.fillText(dateParts.dayName, barX + 10, hdrY + Math.round(fontSize * 1.45));
+          } else if (template === 'clean-title') {
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `800 ${Math.round(fontSize * 1.55)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            ctx.textBaseline = 'top';
+            ctx.textAlign = 'left';
+            const cleanHdr = showTitle ? valJudul : (showBrand ? 'DULUR KESWA' : valInstansi);
+            ctx.fillText(cleanHdr, hdrX, hdrY, boxW - padX * 2);
+          } else if (template === 'badge-checkin') {
+            const pillTxt = showBrand ? 'KUNJUNGAN' : 'HADIR';
+            ctx.font = `800 ${Math.round(fontSize * 1.05)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            const pTxtW = ctx.measureText(pillTxt).width;
+            const badgeW = pTxtW + 16;
+            const pillH = Math.round(fontSize * 1.9);
+
+            ctx.font = `800 ${Math.round(fontSize * 1.25)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            const tmW = ctx.measureText(dateParts.time).width;
+            const totalPillW = badgeW + tmW + 20;
+
+            ctx.fillStyle = '#ffffff';
+            drawRoundedRect(ctx, hdrX, hdrY, totalPillW, pillH, 7);
+            ctx.fill();
+
+            ctx.fillStyle = '#f59e0b';
+            drawRoundedRect(ctx, hdrX + 2, hdrY + 2, badgeW, pillH - 4, 5);
+            ctx.fill();
+
+            ctx.fillStyle = '#0f172a';
+            ctx.font = `800 ${Math.round(fontSize * 1.0)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'center';
+            ctx.fillText(pillTxt, hdrX + 2 + badgeW / 2, hdrY + pillH / 2);
+
+            ctx.font = `800 ${Math.round(fontSize * 1.25)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            ctx.textAlign = 'left';
+            ctx.fillText(dateParts.time, hdrX + badgeW + 10, hdrY + pillH / 2);
+          }
+        }
+      }
+
+      const bodyTopY = boxY + padY + (tmHeaderH > 0 ? tmHeaderH + Math.round(fontSize * 0.5) : 0);
+
+      // Gold left accent bar for Timemark body (non-classic, non-report-table)
+      if (template !== 'classic' && template !== 'report-table' && wrappedLines.length > 0) {
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(boxX + padX, bodyTopY + 2, 3, bodyH - 4);
+      }
+
+      const bodyLeftOffset = template === 'classic' ? (padX + 4) : (padX + (template !== 'report-table' ? 10 : 0));
 
       // 6. Draw Mini-Map if enabled
       if (showMap) {
-        const mapX = boxX + padX + 4;
-        const mapY = boxY + Math.round((boxH - mapSize) / 2);
+        const mapX = boxX + bodyLeftOffset;
+        const mapY = bodyTopY + Math.round((bodyH - mapSize) / 2);
         drawMiniMap(ctx, mapX, mapY, mapSize, latNum, lngNum);
       }
 
       // 7. Draw text lines
       if (wrappedLines.length > 0) {
-        const textX = boxX + padX + 4 + mapSize + mapGap;
-        const textStartY = boxY + Math.round((boxH - textBlockH) / 2);
+        const textX = boxX + bodyLeftOffset + mapSize + mapGap;
+        const textStartY = bodyTopY + Math.round((bodyH - textBlockH) / 2);
         ctx.textBaseline = 'top';
         ctx.textAlign = 'left';
         wrappedLines.forEach((item, i) => {
           const weight = item.style === 'header' || item.style === 'title' ? '700' : '500';
           ctx.font = `${weight} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
-          if (item.style === 'header') {
-            ctx.fillStyle = '#5eead4';
+          if (isLightBody) {
+            ctx.fillStyle = item.style === 'header' || item.style === 'title' ? '#1e3a8a' : '#1e293b';
+          } else if (item.style === 'header') {
+            ctx.fillStyle = template === 'classic' ? '#5eead4' : '#fde047';
           } else if (item.style === 'title') {
             ctx.fillStyle = '#bae6fd';
           } else if (item.style === 'muted') {
@@ -1074,38 +1309,9 @@ const WatermarkManager = (() => {
 
       // 7b. Draw QR Verification Code on right side of stamp box
       if (qrAvailable) {
-        try {
-          const qrPayload = hasCoords
-            ? `https://maps.google.com/?q=${latNum.toFixed(6)},${lngNum.toFixed(6)}`
-            : `DULUR-KESWA:${validityCode}`;
-          const qr = window.qrcode(0, 'M');
-          qr.addData(qrPayload);
-          qr.make();
-          const count = qr.getModuleCount();
-          const qrX = boxX + boxW - padX - qrSize;
-          const qrY = boxY + Math.round((boxH - qrSize) / 2);
-
-          // White quiet zone
-          ctx.fillStyle = '#ffffff';
-          drawRoundedRect(ctx, qrX, qrY, qrSize, qrSize, 6);
-          ctx.fill();
-
-          const innerPad = Math.max(3, Math.round(qrSize * 0.08));
-          const cellSize = (qrSize - innerPad * 2) / count;
-          ctx.fillStyle = '#0f172a';
-          for (let r = 0; r < count; r++) {
-            for (let c = 0; c < count; c++) {
-              if (qr.isDark(r, c)) {
-                ctx.fillRect(
-                  qrX + innerPad + c * cellSize,
-                  qrY + innerPad + r * cellSize,
-                  Math.ceil(cellSize),
-                  Math.ceil(cellSize)
-                );
-              }
-            }
-          }
-        } catch (_) {}
+        const qrX = boxX + boxW - padX - qrSize;
+        const qrY = bodyTopY + Math.round((bodyH - qrSize) / 2);
+        drawQRInsideBox(ctx, qrX, qrY, qrSize, qrPayload);
       }
 
       ctx.restore();
@@ -2209,6 +2415,7 @@ const WatermarkManager = (() => {
       'petugas',
       'cam-orientation',
       'cam-resolution',
+      'wm-template',
       'wm-font-scale',
       'wm-show-brand',
       'wm-show-instansi',
@@ -2357,6 +2564,32 @@ const WatermarkManager = (() => {
     if (btnPresetMin) btnPresetMin.addEventListener('click', () => applyPreset('minimal'));
     if (btnPresetAudit) btnPresetAudit.addEventListener('click', () => applyPreset('audit'));
 
+    function syncTemplateCardsUI() {
+      const tplInput = document.getElementById('wm-template');
+      const activeVal = tplInput ? tplInput.value : 'classic';
+      document.querySelectorAll('.wm-template-card').forEach((card) => {
+        const isActive = card.dataset.template === activeVal;
+        card.classList.toggle('border-2', isActive);
+        card.classList.toggle('border-tosca-600', isActive);
+        card.classList.toggle('ring-2', isActive);
+        card.classList.toggle('ring-teal-400/50', isActive);
+        card.classList.toggle('border', !isActive);
+        card.classList.toggle('border-slate-200', !isActive);
+      });
+    }
+
+    document.querySelectorAll('.wm-template-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const tplInput = document.getElementById('wm-template');
+        if (tplInput) {
+          tplInput.value = card.dataset.template || 'classic';
+        }
+        syncTemplateCardsUI();
+        savePreferences();
+        renderWatermark();
+      });
+    });
+
     // Compass heading tracking (iOS webkitCompassHeading & Android deviceorientationabsolute)
     const onCompassEvent = (e) => {
       let heading = null;
@@ -2441,6 +2674,7 @@ const WatermarkManager = (() => {
     });
 
     loadPreferences();
+    syncTemplateCardsUI();
     detectedPhoneOrientation = isViewportLandscape() ? 'landscape' : 'portrait';
     populateAudioDevices();
     applyCameraFrameLayout();

@@ -935,6 +935,41 @@
         <button type="button" id="btn-close-stamp-settings" class="text-slate-400 hover:text-slate-600 font-bold text-xl leading-none px-1">&times;</button>
       </div>
 
+      <!-- Pilihan Gaya / Template Overlay (Ala Timemark) -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Template Overlay</p>
+          <span class="text-[10px] font-semibold text-tosca-700">6 Gaya</span>
+        </div>
+        <input type="hidden" id="wm-template" value="classic" />
+        <div class="grid grid-cols-3 gap-1.5" id="wm-template-grid">
+          <button type="button" data-template="classic" class="wm-template-card p-2 rounded-xl border-2 border-tosca-600 bg-slate-900 text-white text-left transition">
+            <span class="block text-[10px] font-extrabold text-teal-300">Klasik</span>
+            <span class="block text-[9px] text-slate-300 mt-0.5 leading-tight">Kartu + Peta + QR</span>
+          </button>
+          <button type="button" data-template="big-clock" class="wm-template-card p-2 rounded-xl border border-slate-200 bg-slate-800 text-white text-left transition">
+            <span class="block text-[10px] font-extrabold text-amber-300">09:30 WIB</span>
+            <span class="block text-[9px] text-slate-300 mt-0.5 leading-tight">Jam Besar + Garis</span>
+          </button>
+          <button type="button" data-template="clean-title" class="wm-template-card p-2 rounded-xl border border-slate-200 bg-slate-800 text-white text-left transition">
+            <span class="block text-[10px] font-extrabold text-white">Judul Besar</span>
+            <span class="block text-[9px] text-amber-200 mt-0.5 leading-tight">Bersih + Garis Emas</span>
+          </button>
+          <button type="button" data-template="badge-checkin" class="wm-template-card p-2 rounded-xl border border-slate-200 bg-slate-800 text-white text-left transition">
+            <span class="inline-block px-1 rounded bg-amber-400 text-slate-900 text-[9px] font-extrabold">KUNJUNGAN</span>
+            <span class="block text-[9px] text-slate-300 mt-0.5 leading-tight">Pill Kuning + Jam</span>
+          </button>
+          <button type="button" data-template="official-card" class="wm-template-card p-2 rounded-xl border border-slate-200 bg-blue-950 text-white text-left transition">
+            <span class="block text-[10px] font-extrabold text-amber-300">Kartu Dinas</span>
+            <span class="block text-[9px] text-blue-200 mt-0.5 leading-tight">Navy + Pin Lokasi</span>
+          </button>
+          <button type="button" data-template="report-table" class="wm-template-card p-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-800 text-left transition">
+            <span class="block text-[10px] font-extrabold text-blue-800">Tabel Laporan</span>
+            <span class="block text-[9px] text-slate-500 mt-0.5 leading-tight">Header Biru + Tabel</span>
+          </button>
+        </div>
+      </div>
+
       <!-- Preset Template Stamp (1-Klik) -->
       <div>
         <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Preset Cepat (1-Klik)</p>
