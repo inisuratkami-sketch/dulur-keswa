@@ -2,8 +2,14 @@
  * WatermarkManager - Camera/Gallery, Geolocation, Mini-Map Geotag, Font Scaling, Logo & Validity Code
  */
 const WatermarkManager = (() => {
-  const MAX_WIDTH = 1024;
   const MAP_ZOOM = 16;
+
+  const RESOLUTION_PROFILES = {
+    hd: { label: 'HD', width: 1280, height: 720, quality: 0.85 },
+    fhd: { label: 'FHD', width: 1920, height: 1080, quality: 0.90 },
+    qhd: { label: '2K', width: 2560, height: 1440, quality: 0.93 },
+    uhd: { label: '4K', width: 3840, height: 2160, quality: 0.95 }
+  };
 
   let rawImage = null; // Original loaded HTMLImageElement kept in memory for live re-renders
   let customLogoImage = null; // Optional custom logo uploaded by user
@@ -19,20 +25,38 @@ const WatermarkManager = (() => {
   let pickerLng = 107.4000;
   let pickerAddress = '';
 
-  // Live WebRTC camera state
+  // Live WebRTC camera & Pro SLR state
   let liveStream = null;
   let facingMode = 'environment';
   let liveCameraActive = false;
+  let proZoom = 1;
+  let proEV = 0;
+  let proTimer = 0;
+  let torchOn = false;
+  let gridOn = false;
+  let hwZoomSupported = false;
+  let hwEVSupported = false;
+  let timerCountdownId = null;
+
+  function getResolutionProfile() {
+    const sel = document.getElementById('cam-resolution');
+    const key = sel ? sel.value : 'fhd';
+    return RESOLUTION_PROFILES[key] || RESOLUTION_PROFILES.fhd;
+  }
 
   function getElements() {
     return {
       canvas: document.getElementById('watermark-canvas'),
       liveOverlay: document.getElementById('live-stamp-overlay'),
       liveVideo: document.getElementById('live-camera-video'),
+      cameraStage: document.getElementById('camera-stage'),
+      cameraFrame: document.getElementById('camera-frame'),
       liveFallback: document.getElementById('live-camera-fallback'),
       liveFallbackMsg: document.getElementById('live-camera-fallback-msg'),
       previewWrap: document.getElementById('photo-preview-wrap'),
       cameraError: document.getElementById('camera-error'),
+      camOrientation: document.getElementById('cam-orientation'),
+      camResolution: document.getElementById('cam-resolution'),
       instansi: document.getElementById('instansi'),
       judulKegiatan: document.getElementById('judul-kegiatan'),
       petugas: document.getElementById('petugas'),
@@ -47,11 +71,17 @@ const WatermarkManager = (() => {
       gpsMsg: document.getElementById('gps-message'),
       fontScale: document.getElementById('wm-font-scale'),
       fontLabel: document.getElementById('wm-font-label'),
+      showBrand: document.getElementById('wm-show-brand'),
+      showInstansi: document.getElementById('wm-show-instansi'),
+      showTitle: document.getElementById('wm-show-title'),
+      showPetugas: document.getElementById('wm-show-petugas'),
+      showPatient: document.getElementById('wm-show-patient'),
+      showTime: document.getElementById('wm-show-time'),
+      showCoords: document.getElementById('wm-show-coords'),
       showMap: document.getElementById('wm-show-map'),
       showAddress: document.getElementById('wm-show-address'),
       showStatus: document.getElementById('wm-show-status'),
       showValidity: document.getElementById('wm-show-validity'),
-      showPatient: document.getElementById('wm-show-patient'),
       showLogo: document.getElementById('wm-show-logo'),
       wmPosition: document.getElementById('wm-position'),
       wmOpacity: document.getElementById('wm-opacity'),
@@ -420,19 +450,20 @@ const WatermarkManager = (() => {
     ctx.restore();
   }
 
-  function drawLogoBadge(ctx, targetW, margin, position, opacity) {
-    const badgeSize = Math.max(40, Math.round(targetW * 0.075));
+  function drawLogoBadge(ctx, targetW, margin, position, opacity, showBrandText) {
+    const badgeSize = Math.max(36, Math.round(targetW * 0.068));
     const pad = Math.round(badgeSize * 0.16);
-    const labelFontSize = Math.max(10, Math.round(targetW * 0.017));
+    const labelFontSize = Math.max(10, Math.round(targetW * 0.016));
 
     ctx.font = `800 ${labelFontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
-    const brandText = 'DULUR KESWA';
-    const textW = ctx.measureText(brandText).width;
-    const pillW = badgeSize + pad * 2 + textW + 8;
+    const brandText = showBrandText ? 'DULUR KESWA' : '';
+    const textW = brandText ? ctx.measureText(brandText).width : 0;
+    const pillW = badgeSize + pad * 2 + (brandText ? textW + 8 : 0);
     const pillH = badgeSize + pad;
 
-    // Place logo at top-right unless watermark is top-left -> still top-right!
-    const x = targetW - margin - pillW;
+    // Avoid overlapping main watermark box when placed at top-right or top-center
+    const placeLeft = position === 'top-right' || position === 'top-center';
+    const x = placeLeft ? margin : targetW - margin - pillW;
     const y = margin;
 
     ctx.save();
@@ -470,13 +501,15 @@ const WatermarkManager = (() => {
 
     ctx.restore();
 
-    ctx.save();
-    ctx.font = `800 ${labelFontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
-    ctx.fillStyle = '#5eead4';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillText(brandText, iconX + badgeSize + 8, y + pillH / 2);
-    ctx.restore();
+    if (brandText) {
+      ctx.save();
+      ctx.font = `800 ${labelFontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+      ctx.fillStyle = '#5eead4';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(brandText, iconX + badgeSize + 8, y + pillH / 2);
+      ctx.restore();
+    }
   }
 
   function drawValiditySideStrip(ctx, targetW, targetH, margin, validityCode) {
@@ -548,17 +581,22 @@ const WatermarkManager = (() => {
   }
 
   function renderLiveOverlay() {
-    const { liveOverlay, liveVideo } = getElements();
+    const { liveOverlay, cameraFrame } = getElements();
     if (!liveOverlay) return;
 
-    const vw = liveVideo && liveVideo.videoWidth ? liveVideo.videoWidth : 1024;
-    const vh = liveVideo && liveVideo.videoHeight ? liveVideo.videoHeight : 768;
-    let targetW = vw;
-    let targetH = vh;
-    if (targetW > MAX_WIDTH) {
-      const ratio = MAX_WIDTH / targetW;
-      targetW = MAX_WIDTH;
-      targetH = Math.round(targetH * ratio);
+    const frameW = cameraFrame && cameraFrame.clientWidth ? cameraFrame.clientWidth : 720;
+    const frameH = cameraFrame && cameraFrame.clientHeight ? cameraFrame.clientHeight : 960;
+    const aspect = frameW / Math.max(1, frameH);
+
+    // Keep live overlay crisp at ~1080px on the longest edge while matching exact frame aspect ratio
+    let targetW;
+    let targetH;
+    if (aspect >= 1) {
+      targetW = 1080;
+      targetH = Math.max(320, Math.round(1080 / aspect));
+    } else {
+      targetH = 1080;
+      targetW = Math.max(320, Math.round(1080 * aspect));
     }
 
     if (liveOverlay.width !== targetW || liveOverlay.height !== targetH) {
@@ -577,12 +615,15 @@ const WatermarkManager = (() => {
     const el = getElements();
     const { canvas } = el;
     const ctx = canvas.getContext('2d');
+    const profile = getResolutionProfile();
+    const maxEdge = profile.width;
 
     let targetW = rawImage.naturalWidth || rawImage.width;
     let targetH = rawImage.naturalHeight || rawImage.height;
-    if (targetW > MAX_WIDTH) {
-      const ratio = MAX_WIDTH / targetW;
-      targetW = MAX_WIDTH;
+    const longest = Math.max(targetW, targetH);
+    if (longest > maxEdge) {
+      const ratio = maxEdge / longest;
+      targetW = Math.round(targetW * ratio);
       targetH = Math.round(targetH * ratio);
     }
 
@@ -624,11 +665,17 @@ const WatermarkManager = (() => {
       el.fontLabel.textContent = `${Math.round(fontScale * 100)}%`;
     }
 
+    const showBrand = el.showBrand ? el.showBrand.checked : true;
+    const showInstansi = el.showInstansi ? el.showInstansi.checked : true;
+    const showTitle = el.showTitle ? el.showTitle.checked : true;
+    const showPetugas = el.showPetugas ? el.showPetugas.checked : true;
+    const showPatient = el.showPatient ? el.showPatient.checked : true;
+    const showTime = el.showTime ? el.showTime.checked : true;
+    const showCoords = el.showCoords ? el.showCoords.checked : true;
     const showMap = el.showMap ? el.showMap.checked : true;
     const showAddress = el.showAddress ? el.showAddress.checked : true;
     const showStatus = el.showStatus ? el.showStatus.checked : false;
     const showValidity = el.showValidity ? el.showValidity.checked : true;
-    const showPatient = el.showPatient ? el.showPatient.checked : true;
     const showLogo = el.showLogo ? el.showLogo.checked : true;
     const position = el.wmPosition ? el.wmPosition.value : 'bottom-left';
     const opacity = el.wmOpacity ? parseFloat(el.wmOpacity.value) || 0.74 : 0.74;
@@ -639,18 +686,35 @@ const WatermarkManager = (() => {
       ensureMiniMapTile(latNum, lngNum);
     }
 
-    // 3. Build dynamic watermark lines
-    const petugasLine = showPatient
-      ? `Petugas: ${valPetugas} | Pasien: ${valPasien}`
-      : `Petugas: ${valPetugas}`;
+    // 3. Build dynamic watermark lines based on user toggles
+    const lines = [];
+    if (showBrand && showInstansi) {
+      lines.push({ text: `DULUR KESWA | ${valInstansi}`, style: 'header' });
+    } else if (showBrand) {
+      lines.push({ text: 'DULUR KESWA', style: 'header' });
+    } else if (showInstansi) {
+      lines.push({ text: valInstansi, style: 'header' });
+    }
 
-    const lines = [
-      { text: `DULUR KESWA | ${valInstansi}`, style: 'header' },
-      { text: `Kegiatan: ${valJudul}`, style: 'title' },
-      { text: petugasLine, style: 'normal' },
-      { text: `Waktu: ${valWaktu}`, style: 'normal' },
-      { text: `Koordinat: ${valKoordinat}`, style: 'normal' }
-    ];
+    if (showTitle) {
+      lines.push({ text: `Kegiatan: ${valJudul}`, style: 'title' });
+    }
+
+    if (showPetugas && showPatient) {
+      lines.push({ text: `Petugas: ${valPetugas} | Pasien: ${valPasien}`, style: 'normal' });
+    } else if (showPetugas) {
+      lines.push({ text: `Petugas: ${valPetugas}`, style: 'normal' });
+    } else if (showPatient) {
+      lines.push({ text: `Pasien: ${valPasien}`, style: 'normal' });
+    }
+
+    if (showTime) {
+      lines.push({ text: `Waktu: ${valWaktu}`, style: 'normal' });
+    }
+
+    if (showCoords) {
+      lines.push({ text: `Koordinat: ${valKoordinat}`, style: 'normal' });
+    }
 
     if (showAddress) {
       if (valAlamatGps) {
@@ -672,106 +736,120 @@ const WatermarkManager = (() => {
       lines.push({ text: `Kode Validitas: ${validityCode}`, style: 'muted' });
     }
 
-    // 4. Scale typography & box dimensions dynamically based on fontScale
-    const fontSize = Math.max(9, Math.round(targetW * 0.0195 * fontScale));
-    const lineHeight = Math.round(fontSize * 1.4);
-    const padX = Math.max(10, Math.round(fontSize * 0.95));
-    const padY = Math.max(8, Math.round(fontSize * 0.75));
-    const margin = Math.max(12, Math.round(targetW * 0.022));
+    const baseScaleW = Math.min(targetW, targetH * 1.15);
+    const margin = Math.max(12, Math.round(baseScaleW * 0.024));
     const sideReserve = showValidity ? Math.round(targetW * 0.025) : 0;
-    const maxBoxWidth = targetW - margin * 2 - sideReserve;
 
-    const mapSize = showMap ? Math.max(64, Math.min(130, Math.round(targetW * 0.13 * Math.min(1.25, Math.max(0.85, fontScale))))) : 0;
-    const mapGap = showMap ? Math.max(8, Math.round(fontSize * 0.8)) : 0;
-    const textAreaMaxWidth = Math.max(120, maxBoxWidth - padX * 2 - mapSize - mapGap - 8);
+    if (lines.length > 0 || showMap) {
+      // 4. Scale typography & box dimensions dynamically based on fontScale & orientation
+      const fontSize = Math.max(10, Math.round(baseScaleW * 0.021 * fontScale));
+      const lineHeight = Math.round(fontSize * 1.4);
+      const padX = Math.max(10, Math.round(fontSize * 0.95));
+      const padY = Math.max(8, Math.round(fontSize * 0.75));
+      const maxBoxWidth = targetW - margin * 2 - sideReserve;
 
-    // Wrap lines cleanly inside textAreaMaxWidth
-    const wrappedLines = [];
-    lines.forEach((lineObj) => {
-      const weight = lineObj.style === 'header' || lineObj.style === 'title' ? '700' : '500';
-      ctx.font = `${weight} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
-      if (ctx.measureText(lineObj.text).width <= textAreaMaxWidth) {
-        wrappedLines.push(lineObj);
-      } else {
-        const words = lineObj.text.split(' ');
-        let current = '';
-        words.forEach((w) => {
-          const test = current ? `${current} ${w}` : w;
-          if (ctx.measureText(test).width <= textAreaMaxWidth) {
-            current = test;
+      const mapSize = showMap ? Math.max(64, Math.min(140, Math.round(baseScaleW * 0.14 * Math.min(1.25, Math.max(0.85, fontScale))))) : 0;
+      const mapGap = showMap && lines.length > 0 ? Math.max(8, Math.round(fontSize * 0.8)) : 0;
+      const textAreaMaxWidth = Math.max(120, maxBoxWidth - padX * 2 - mapSize - mapGap - 8);
+
+      const wrappedLines = [];
+      lines.forEach((lineObj) => {
+        const weight = lineObj.style === 'header' || lineObj.style === 'title' ? '700' : '500';
+        ctx.font = `${weight} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+        if (ctx.measureText(lineObj.text).width <= textAreaMaxWidth) {
+          wrappedLines.push(lineObj);
+        } else {
+          const words = lineObj.text.split(' ');
+          let current = '';
+          words.forEach((w) => {
+            const test = current ? `${current} ${w}` : w;
+            if (ctx.measureText(test).width <= textAreaMaxWidth) {
+              current = test;
+            } else {
+              if (current) wrappedLines.push({ text: current, style: lineObj.style });
+              current = w;
+            }
+          });
+          if (current) wrappedLines.push({ text: current, style: lineObj.style });
+        }
+      });
+
+      let maxTextWidth = 0;
+      wrappedLines.forEach((item) => {
+        const weight = item.style === 'header' || item.style === 'title' ? '700' : '500';
+        ctx.font = `${weight} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+        const w = ctx.measureText(item.text).width;
+        if (w > maxTextWidth) maxTextWidth = w;
+      });
+
+      const textBlockH = wrappedLines.length > 0 ? wrappedLines.length * lineHeight - Math.round(fontSize * 0.25) : 0;
+      const contentH = Math.max(mapSize, textBlockH);
+      const boxW = Math.min(maxBoxWidth, maxTextWidth + padX * 2 + mapSize + mapGap + 10);
+      const boxH = contentH + padY * 2;
+
+      let boxX = margin;
+      let boxY = targetH - margin - boxH;
+      if (position === 'bottom-right') {
+        boxX = targetW - margin - sideReserve - boxW;
+        boxY = targetH - margin - boxH;
+      } else if (position === 'bottom-center') {
+        boxX = Math.max(margin, Math.round((targetW - sideReserve - boxW) / 2));
+        boxY = targetH - margin - boxH;
+      } else if (position === 'top-left') {
+        boxX = margin;
+        boxY = margin;
+      } else if (position === 'top-center') {
+        boxX = Math.max(margin, Math.round((targetW - sideReserve - boxW) / 2));
+        boxY = margin;
+      } else if (position === 'top-right') {
+        boxX = targetW - margin - sideReserve - boxW;
+        boxY = margin;
+      }
+
+      // 5. Draw semi-transparent rounded box
+      ctx.save();
+      ctx.fillStyle = `rgba(15, 23, 42, ${opacity})`;
+      drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
+      ctx.fill();
+
+      // Left accent strip (teal)
+      ctx.fillStyle = '#14b8a6';
+      ctx.fillRect(boxX, boxY + 6, 4, boxH - 12);
+
+      // 6. Draw Mini-Map if enabled
+      if (showMap) {
+        const mapX = boxX + padX + 4;
+        const mapY = boxY + Math.round((boxH - mapSize) / 2);
+        drawMiniMap(ctx, mapX, mapY, mapSize, latNum, lngNum);
+      }
+
+      // 7. Draw text lines
+      if (wrappedLines.length > 0) {
+        const textX = boxX + padX + 4 + mapSize + mapGap;
+        const textStartY = boxY + Math.round((boxH - textBlockH) / 2);
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        wrappedLines.forEach((item, i) => {
+          const weight = item.style === 'header' || item.style === 'title' ? '700' : '500';
+          ctx.font = `${weight} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+          if (item.style === 'header') {
+            ctx.fillStyle = '#5eead4';
+          } else if (item.style === 'title') {
+            ctx.fillStyle = '#bae6fd';
+          } else if (item.style === 'muted') {
+            ctx.fillStyle = '#99f6e4';
           } else {
-            if (current) wrappedLines.push({ text: current, style: lineObj.style });
-            current = w;
+            ctx.fillStyle = '#f8fafc';
           }
+          ctx.fillText(item.text, textX, textStartY + i * lineHeight);
         });
-        if (current) wrappedLines.push({ text: current, style: lineObj.style });
       }
-    });
-
-    let maxTextWidth = 0;
-    wrappedLines.forEach((item) => {
-      const weight = item.style === 'header' || item.style === 'title' ? '700' : '500';
-      ctx.font = `${weight} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
-      const w = ctx.measureText(item.text).width;
-      if (w > maxTextWidth) maxTextWidth = w;
-    });
-
-    const textBlockH = wrappedLines.length * lineHeight - Math.round(fontSize * 0.25);
-    const contentH = Math.max(mapSize, textBlockH);
-    const boxW = Math.min(maxBoxWidth, maxTextWidth + padX * 2 + mapSize + mapGap + 10);
-    const boxH = contentH + padY * 2;
-
-    let boxX = margin;
-    let boxY = targetH - margin - boxH;
-    if (position === 'bottom-right') {
-      boxX = targetW - margin - sideReserve - boxW;
-      boxY = targetH - margin - boxH;
-    } else if (position === 'top-left') {
-      boxX = margin;
-      boxY = margin;
+      ctx.restore();
     }
 
-    // 5. Draw semi-transparent rounded box
-    ctx.save();
-    ctx.fillStyle = `rgba(15, 23, 42, ${opacity})`;
-    drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
-    ctx.fill();
-
-    // Left accent strip (teal)
-    ctx.fillStyle = '#14b8a6';
-    ctx.fillRect(boxX, boxY + 6, 4, boxH - 12);
-
-    // 6. Draw Mini-Map if enabled
-    if (showMap) {
-      const mapX = boxX + padX + 4;
-      const mapY = boxY + Math.round((boxH - mapSize) / 2);
-      drawMiniMap(ctx, mapX, mapY, mapSize, latNum, lngNum);
-    }
-
-    // 7. Draw text lines
-    const textX = boxX + padX + 4 + mapSize + mapGap;
-    const textStartY = boxY + Math.round((boxH - textBlockH) / 2);
-    ctx.textBaseline = 'top';
-    ctx.textAlign = 'left';
-    wrappedLines.forEach((item, i) => {
-      const weight = item.style === 'header' || item.style === 'title' ? '700' : '500';
-      ctx.font = `${weight} ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
-      if (item.style === 'header') {
-        ctx.fillStyle = '#5eead4';
-      } else if (item.style === 'title') {
-        ctx.fillStyle = '#bae6fd';
-      } else if (item.style === 'muted') {
-        ctx.fillStyle = '#99f6e4';
-      } else {
-        ctx.fillStyle = '#f8fafc';
-      }
-      ctx.fillText(item.text, textX, textStartY + i * lineHeight);
-    });
-    ctx.restore();
-
-    // 8. Draw Logo Badge (top-right)
+    // 8. Draw Logo Badge
     if (showLogo) {
-      drawLogoBadge(ctx, targetW, margin, position, opacity);
+      drawLogoBadge(ctx, baseScaleW, margin, position, opacity, showBrand);
     }
 
     // 9. Draw Validity Code Side Strip (right edge of photo)
@@ -783,13 +861,14 @@ const WatermarkManager = (() => {
   function getWatermarkedDataURL() {
     if (!rawImage) return null;
     const { canvas } = getElements();
+    const { quality } = getResolutionProfile();
     try {
-      return canvas.toDataURL('image/jpeg', 0.82);
+      return canvas.toDataURL('image/jpeg', quality);
     } catch (err) {
       cachedTileImg = null;
       tileFailed = true;
       renderWatermark();
-      return canvas.toDataURL('image/jpeg', 0.82);
+      return canvas.toDataURL('image/jpeg', quality);
     }
   }
 
@@ -807,12 +886,138 @@ const WatermarkManager = (() => {
     a.remove();
   }
 
+  function getOrientationMode() {
+    const sel = document.getElementById('cam-orientation');
+    return sel ? sel.value : 'auto';
+  }
+
+  function updateCameraBadges() {
+    const profile = getResolutionProfile();
+    const orient = getOrientationMode();
+    const orientLabels = {
+      auto: 'Auto',
+      portrait: '3:4',
+      landscape: '4:3',
+      'portrait-full': '9:16',
+      'landscape-full': '16:9'
+    };
+    const orientText = orientLabels[orient] || 'Auto';
+
+    const resBadge = document.getElementById('cam-res-badge');
+    const proResLabel = document.getElementById('pro-res-label');
+    const orientBtnLabel = document.getElementById('btn-orientation-label');
+    if (resBadge) resBadge.textContent = `${profile.label} • ${orientText}`;
+    if (proResLabel) proResLabel.textContent = profile.label;
+    if (orientBtnLabel) orientBtnLabel.textContent = orientText;
+  }
+
+  function applyCameraFrameLayout() {
+    const { cameraStage, cameraFrame } = getElements();
+    if (!cameraStage || !cameraFrame) return;
+
+    const orient = getOrientationMode();
+    const stageW = cameraStage.clientWidth || window.innerWidth;
+    const stageH = cameraStage.clientHeight || window.innerHeight;
+
+    const aspectMap = {
+      portrait: 3 / 4,
+      landscape: 4 / 3,
+      'portrait-full': 9 / 16,
+      'landscape-full': 16 / 9
+    };
+
+    if (orient === 'auto' || !aspectMap[orient]) {
+      cameraFrame.style.width = '100%';
+      cameraFrame.style.height = '100%';
+    } else {
+      const targetAspect = aspectMap[orient];
+      let w = stageW;
+      let h = Math.round(w / targetAspect);
+      if (h > stageH) {
+        h = stageH;
+        w = Math.round(h * targetAspect);
+      }
+      cameraFrame.style.width = `${w}px`;
+      cameraFrame.style.height = `${h}px`;
+    }
+
+    updateCameraBadges();
+    renderLiveOverlay();
+  }
+
+  function applyVideoTransformAndFilter() {
+    const { liveVideo } = getElements();
+    if (!liveVideo) return;
+
+    const scaleX = facingMode === 'user' ? -1 : 1;
+    const cssZoom = hwZoomSupported ? 1 : proZoom;
+    liveVideo.style.transform = `scaleX(${scaleX}) scale(${cssZoom})`;
+
+    if (!hwEVSupported && proEV !== 0) {
+      const brightness = Math.max(0.4, Math.min(1.9, 1 + proEV * 0.25));
+      liveVideo.style.filter = `brightness(${brightness.toFixed(2)})`;
+    } else {
+      liveVideo.style.filter = '';
+    }
+  }
+
+  async function applyProConstraints() {
+    applyVideoTransformAndFilter();
+    if (!liveStream) return;
+    const track = liveStream.getVideoTracks()[0];
+    if (!track || typeof track.applyConstraints !== 'function') return;
+
+    const caps = typeof track.getCapabilities === 'function' ? track.getCapabilities() : {};
+    const advanced = {};
+
+    if (caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number') {
+      hwZoomSupported = true;
+      const clamped = Math.max(caps.zoom.min, Math.min(caps.zoom.max, proZoom));
+      advanced.zoom = clamped;
+    } else {
+      hwZoomSupported = false;
+    }
+
+    if (caps.exposureCompensation && typeof caps.exposureCompensation.min === 'number' && typeof caps.exposureCompensation.max === 'number') {
+      hwEVSupported = true;
+      const clampedEV = Math.max(caps.exposureCompensation.min, Math.min(caps.exposureCompensation.max, proEV));
+      advanced.exposureCompensation = clampedEV;
+    } else {
+      hwEVSupported = false;
+    }
+
+    if (caps.torch) {
+      advanced.torch = torchOn;
+    }
+
+    if (Object.keys(advanced).length > 0) {
+      try {
+        await track.applyConstraints({ advanced: [advanced] });
+      } catch (_) {
+        hwZoomSupported = false;
+        hwEVSupported = false;
+      }
+      applyVideoTransformAndFilter();
+    }
+  }
+
   function stopLiveCamera() {
+    if (timerCountdownId) {
+      clearInterval(timerCountdownId);
+      timerCountdownId = null;
+    }
+    const timerOverlay = document.getElementById('slr-timer-overlay');
+    if (timerOverlay) timerOverlay.classList.add('hidden');
+
     if (liveStream) {
       liveStream.getTracks().forEach((t) => t.stop());
       liveStream = null;
     }
     liveCameraActive = false;
+    torchOn = false;
+    const btnTorch = document.getElementById('btn-toggle-torch');
+    if (btnTorch) btnTorch.classList.remove('text-amber-300', 'border-amber-400');
+
     const { liveVideo } = getElements();
     if (liveVideo) {
       liveVideo.srcObject = null;
@@ -822,6 +1027,8 @@ const WatermarkManager = (() => {
   async function startLiveCamera() {
     const { liveVideo, liveFallback, liveFallbackMsg } = getElements();
     if (!liveVideo) return;
+
+    applyCameraFrameLayout();
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       liveCameraActive = false;
@@ -835,12 +1042,18 @@ const WatermarkManager = (() => {
 
     stopLiveCamera();
 
+    const profile = getResolutionProfile();
+    const orient = getOrientationMode();
+    const isPortraitLayout = orient === 'portrait' || orient === 'portrait-full' || (orient === 'auto' && window.innerHeight > window.innerWidth);
+    const idealW = isPortraitLayout ? profile.height : profile.width;
+    const idealH = isPortraitLayout ? profile.width : profile.height;
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: facingMode },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
+          width: { ideal: idealW },
+          height: { ideal: idealH }
         },
         audio: false
       });
@@ -857,9 +1070,10 @@ const WatermarkManager = (() => {
       if (liveFallback) liveFallback.classList.add('hidden');
       liveVideo.onloadedmetadata = () => {
         liveVideo.play().catch(() => {});
-        renderLiveOverlay();
+        applyProConstraints();
+        applyCameraFrameLayout();
       };
-      renderLiveOverlay();
+      applyCameraFrameLayout();
     } catch (err) {
       liveCameraActive = false;
       if (liveFallback) liveFallback.classList.remove('hidden');
@@ -877,8 +1091,8 @@ const WatermarkManager = (() => {
     startLiveCamera();
   }
 
-  function snapLivePhoto() {
-    const { liveVideo, previewWrap, cameraError } = getElements();
+  function executeCaptureFrame() {
+    const { liveVideo, cameraFrame, previewWrap, cameraError } = getElements();
     const inputCam = document.getElementById('input-camera');
 
     if (!liveCameraActive || !liveVideo || !liveVideo.videoWidth) {
@@ -890,16 +1104,59 @@ const WatermarkManager = (() => {
 
     const vw = liveVideo.videoWidth;
     const vh = liveVideo.videoHeight;
+    const frameW = cameraFrame && cameraFrame.clientWidth ? cameraFrame.clientWidth : vw;
+    const frameH = cameraFrame && cameraFrame.clientHeight ? cameraFrame.clientHeight : vh;
+    const targetAspect = frameW / Math.max(1, frameH);
+    const videoAspect = vw / Math.max(1, vh);
+
+    // Compute exact object-cover crop rectangle matching the visible viewfinder frame
+    let cropW = vw;
+    let cropH = vh;
+    if (videoAspect > targetAspect) {
+      cropH = vh;
+      cropW = Math.round(vh * targetAspect);
+    } else {
+      cropW = vw;
+      cropH = Math.round(vw / targetAspect);
+    }
+
+    // Apply digital zoom crop if hardware zoom is not active
+    const effectiveDigitalZoom = hwZoomSupported ? 1 : proZoom;
+    if (effectiveDigitalZoom > 1) {
+      cropW = Math.round(cropW / effectiveDigitalZoom);
+      cropH = Math.round(cropH / effectiveDigitalZoom);
+    }
+
+    const sx = Math.max(0, Math.round((vw - cropW) / 2));
+    const sy = Math.max(0, Math.round((vh - cropH) / 2));
+
+    // Scale output to selected resolution profile
+    const profile = getResolutionProfile();
+    const maxEdge = profile.width;
+    let outW = cropW;
+    let outH = cropH;
+    const longest = Math.max(outW, outH);
+    if (longest !== maxEdge) {
+      const ratio = maxEdge / longest;
+      outW = Math.round(outW * ratio);
+      outH = Math.round(outH * ratio);
+    }
+
     const offscreen = document.createElement('canvas');
-    offscreen.width = vw;
-    offscreen.height = vh;
+    offscreen.width = outW;
+    offscreen.height = outH;
     const offCtx = offscreen.getContext('2d');
 
+    if (!hwEVSupported && proEV !== 0) {
+      const brightness = Math.max(0.4, Math.min(1.9, 1 + proEV * 0.25));
+      offCtx.filter = `brightness(${brightness.toFixed(2)})`;
+    }
+
     if (facingMode === 'user') {
-      offCtx.translate(vw, 0);
+      offCtx.translate(outW, 0);
       offCtx.scale(-1, 1);
     }
-    offCtx.drawImage(liveVideo, 0, 0, vw, vh);
+    offCtx.drawImage(liveVideo, sx, sy, cropW, cropH, 0, 0, outW, outH);
 
     const img = new Image();
     img.onload = () => {
@@ -907,7 +1164,34 @@ const WatermarkManager = (() => {
       if (previewWrap) previewWrap.classList.remove('hidden');
       renderWatermark();
     };
-    img.src = offscreen.toDataURL('image/jpeg', 0.92);
+    img.src = offscreen.toDataURL('image/jpeg', profile.quality);
+  }
+
+  function snapLivePhoto() {
+    if (timerCountdownId) return; // Prevent double trigger during countdown
+
+    if (proTimer <= 0 || !liveCameraActive) {
+      executeCaptureFrame();
+      return;
+    }
+
+    const overlay = document.getElementById('slr-timer-overlay');
+    const countEl = document.getElementById('slr-timer-count');
+    let remaining = proTimer;
+    if (countEl) countEl.textContent = remaining;
+    if (overlay) overlay.classList.remove('hidden');
+
+    timerCountdownId = setInterval(() => {
+      remaining--;
+      if (remaining <= 0) {
+        clearInterval(timerCountdownId);
+        timerCountdownId = null;
+        if (overlay) overlay.classList.add('hidden');
+        executeCaptureFrame();
+      } else if (countEl) {
+        countEl.textContent = remaining;
+      }
+    }, 1000);
   }
 
   function clearPhoto() {
@@ -971,6 +1255,111 @@ const WatermarkManager = (() => {
     if (btnCamRefreshGps) btnCamRefreshGps.addEventListener('click', fetchGPS);
     if (btnDownload) btnDownload.addEventListener('click', downloadPhoto);
     if (btnRemove) btnRemove.addEventListener('click', clearPhoto);
+
+    // Pro SLR Controls listeners
+    const btnTogglePro = document.getElementById('btn-toggle-pro');
+    const proBar = document.getElementById('slr-pro-bar');
+    if (btnTogglePro && proBar) {
+      btnTogglePro.addEventListener('click', () => {
+        proBar.classList.toggle('hidden');
+        btnTogglePro.classList.toggle('bg-amber-400', !proBar.classList.contains('hidden'));
+        btnTogglePro.classList.toggle('text-slate-950', !proBar.classList.contains('hidden'));
+        btnTogglePro.classList.toggle('text-amber-300', proBar.classList.contains('hidden'));
+      });
+    }
+
+    const btnToggleGrid = document.getElementById('btn-toggle-grid');
+    const gridOverlay = document.getElementById('slr-grid-overlay');
+    if (btnToggleGrid && gridOverlay) {
+      btnToggleGrid.addEventListener('click', () => {
+        gridOn = !gridOn;
+        gridOverlay.classList.toggle('hidden', !gridOn);
+        btnToggleGrid.classList.toggle('text-teal-300', gridOn);
+        btnToggleGrid.classList.toggle('border-teal-400', gridOn);
+      });
+    }
+
+    const btnToggleTorch = document.getElementById('btn-toggle-torch');
+    if (btnToggleTorch) {
+      btnToggleTorch.addEventListener('click', async () => {
+        torchOn = !torchOn;
+        btnToggleTorch.classList.toggle('text-amber-300', torchOn);
+        btnToggleTorch.classList.toggle('border-amber-400', torchOn);
+        await applyProConstraints();
+      });
+    }
+
+    const zoomSlider = document.getElementById('pro-zoom-slider');
+    const zoomLabel = document.getElementById('pro-zoom-label');
+    if (zoomSlider) {
+      zoomSlider.addEventListener('input', () => {
+        proZoom = parseFloat(zoomSlider.value) || 1;
+        if (zoomLabel) zoomLabel.textContent = `${proZoom.toFixed(1)}x`;
+        applyProConstraints();
+      });
+    }
+
+    const evSlider = document.getElementById('pro-ev-slider');
+    const evLabel = document.getElementById('pro-ev-label');
+    if (evSlider) {
+      evSlider.addEventListener('input', () => {
+        proEV = parseFloat(evSlider.value) || 0;
+        if (evLabel) evLabel.textContent = `${proEV > 0 ? '+' : ''}${proEV.toFixed(1)}`;
+        applyProConstraints();
+      });
+    }
+
+    const btnProTimer = document.getElementById('btn-pro-timer');
+    const timerLabel = document.getElementById('pro-timer-label');
+    if (btnProTimer) {
+      const timerSteps = [0, 3, 5, 10];
+      btnProTimer.addEventListener('click', () => {
+        const idx = timerSteps.indexOf(proTimer);
+        proTimer = timerSteps[(idx + 1) % timerSteps.length];
+        if (timerLabel) timerLabel.textContent = proTimer === 0 ? 'Off' : `${proTimer}s`;
+      });
+    }
+
+    const camResSelect = document.getElementById('cam-resolution');
+    const btnProRes = document.getElementById('btn-pro-res');
+    if (btnProRes && camResSelect) {
+      const resKeys = ['hd', 'fhd', 'qhd', 'uhd'];
+      btnProRes.addEventListener('click', () => {
+        const idx = resKeys.indexOf(camResSelect.value);
+        camResSelect.value = resKeys[(idx + 1) % resKeys.length];
+        updateCameraBadges();
+        if (liveCameraActive) startLiveCamera();
+        renderWatermark();
+      });
+    }
+    if (camResSelect) {
+      camResSelect.addEventListener('change', () => {
+        updateCameraBadges();
+        if (liveCameraActive) startLiveCamera();
+        renderWatermark();
+      });
+    }
+
+    const camOrientSelect = document.getElementById('cam-orientation');
+    const btnCycleOrient = document.getElementById('btn-cycle-orientation');
+    if (btnCycleOrient && camOrientSelect) {
+      const orientKeys = ['auto', 'portrait', 'landscape', 'portrait-full', 'landscape-full'];
+      btnCycleOrient.addEventListener('click', () => {
+        const idx = orientKeys.indexOf(camOrientSelect.value);
+        camOrientSelect.value = orientKeys[(idx + 1) % orientKeys.length];
+        applyCameraFrameLayout();
+        if (liveCameraActive) startLiveCamera();
+      });
+    }
+    if (camOrientSelect) {
+      camOrientSelect.addEventListener('change', () => {
+        applyCameraFrameLayout();
+        if (liveCameraActive) startLiveCamera();
+      });
+    }
+
+    window.addEventListener('resize', applyCameraFrameLayout);
+    window.addEventListener('orientationchange', () => setTimeout(applyCameraFrameLayout, 180));
 
     // Stamp Settings Modal listeners
     const stampModal = document.getElementById('stamp-settings-modal');
@@ -1038,11 +1427,17 @@ const WatermarkManager = (() => {
       'longitude',
       'alamat-gps',
       'wm-font-scale',
+      'wm-show-brand',
+      'wm-show-instansi',
+      'wm-show-title',
+      'wm-show-petugas',
+      'wm-show-patient',
+      'wm-show-time',
+      'wm-show-coords',
       'wm-show-map',
       'wm-show-address',
       'wm-show-status',
       'wm-show-validity',
-      'wm-show-patient',
       'wm-show-logo',
       'wm-position',
       'wm-opacity'
@@ -1058,6 +1453,8 @@ const WatermarkManager = (() => {
     document.querySelectorAll('input[name="kepatuhanObat"], input[name="kondisiPasien"]').forEach((radio) => {
       radio.addEventListener('change', renderWatermark);
     });
+
+    updateCameraBadges();
   }
 
   return {
