@@ -299,6 +299,11 @@ const DashboardManager = (() => {
         <span class="text-slate-500 font-bold block mb-1">Catatan Kunjungan &amp; Edukasi Keluarga:</span>
         <p class="whitespace-pre-wrap text-slate-700">${escapeHtml(v.catatan || '-')}</p>
       </div>
+      ${v.signatureDataUrl ? `
+      <div class="bg-white p-3 rounded-xl border border-slate-200">
+        <span class="text-slate-500 font-bold block mb-1.5">Tanda Tangan (${escapeHtml(v.signatureRole || 'Petugas Kunjungan')}):</span>
+        <img src="${v.signatureDataUrl}" alt="Tanda Tangan" class="h-24 object-contain bg-slate-50 rounded-lg border border-slate-100 p-1" />
+      </div>` : ''}
     `;
     modal.classList.remove('hidden');
   }
@@ -396,6 +401,7 @@ const DashboardManager = (() => {
               ${v.alamatGps ? `<div><strong>Alamat GPS:</strong> ${escapeHtml(v.alamatGps)}</div>` : ''}
               <div><strong>Kepatuhan Obat:</strong> ${escapeHtml(v.kepatuhanObat)} | <strong>Kondisi:</strong> ${escapeHtml(v.kondisiPasien)}</div>
               <div style="margin-top:4px;"><strong>Catatan:</strong> ${escapeHtml(v.catatan || '-')}</div>
+              ${v.signatureDataUrl ? `<div style="margin-top:6px;"><strong>TTD (${escapeHtml(v.signatureRole || 'Petugas')}):</strong><br/><img src="${v.signatureDataUrl}" style="height:48px; margin-top:2px; border:1px solid #e2e8f0; border-radius:4px; background:#fff; padding:2px;" alt="TTD" /></div>` : ''}
             </div>
             ${v.photoDataUrl ? `<img src="${v.photoDataUrl}" class="print-photo" alt="Foto" />` : '<div style="width:160px; font-size:11px; color:#94a3b8; text-align:center; padding:20px; border:1px dashed #cbd5e1; border-radius:6px;">Tanpa Foto</div>'}
           </div>

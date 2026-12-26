@@ -42,6 +42,11 @@ const WatermarkManager = (() => {
   let hwEVSupported = false;
   let timerCountdownId = null;
   let detectedPhoneOrientation = 'portrait';
+  let compassHeading = null;
+  let gpsAltitude = null;
+  const PREFS_KEY = 'dulur_keswa_stamp_prefs_v1';
+  const LOGO_PREFS_KEY = 'dulur_keswa_custom_logo_v1';
+  let isRestoringPrefs = false;
 
   // Audio & Video Recording state
   let audioStream = null;
@@ -104,6 +109,8 @@ const WatermarkManager = (() => {
       showAddress: document.getElementById('wm-show-address'),
       showStatus: document.getElementById('wm-show-status'),
       showValidity: document.getElementById('wm-show-validity'),
+      showQR: document.getElementById('wm-show-qr'),
+      showCompass: document.getElementById('wm-show-compass'),
       showLogo: document.getElementById('wm-show-logo'),
       logoPosition: document.getElementById('wm-logo-position'),
       logoScale: document.getElementById('wm-logo-scale'),
@@ -368,6 +375,7 @@ const WatermarkManager = (() => {
       const latNum = pos.coords.latitude;
       const lngNum = pos.coords.longitude;
       const acc = Math.round(pos.coords.accuracy || 0);
+      gpsAltitude = typeof pos.coords.altitude === 'number' ? Math.round(pos.coords.altitude) : null;
       lat.value = latNum.toFixed(6);
       lng.value = lngNum.toFixed(6);
 
@@ -485,6 +493,24 @@ const WatermarkManager = (() => {
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
+        // Resize logo to max 256px for lightweight localStorage persistence
+        const maxLogo = 256;
+        let lw = img.naturalWidth || img.width;
+        let lh = img.naturalHeight || img.height;
+        if (Math.max(lw, lh) > maxLogo) {
+          const r = maxLogo / Math.max(lw, lh);
+          lw = Math.round(lw * r);
+          lh = Math.round(lh * r);
+        }
+        const c = document.createElement('canvas');
+        c.width = lw;
+        c.height = lh;
+        c.getContext('2d').drawImage(img, 0, 0, lw, lh);
+        const compressedUrl = c.toDataURL('image/png');
+        try {
+          localStorage.setItem(LOGO_PREFS_KEY, JSON.stringify({ name: file.name, dataUrl: compressedUrl }));
+        } catch (_) {}
+
         customLogoImage = img;
         if (logoStatus) logoStatus.textContent = `Custom: ${file.name}`;
         if (btnResetLogo) btnResetLogo.classList.remove('hidden');
@@ -497,6 +523,9 @@ const WatermarkManager = (() => {
 
   function resetCustomLogo() {
     customLogoImage = null;
+    try {
+      localStorage.removeItem(LOGO_PREFS_KEY);
+    } catch (_) {}
     const { logoStatus, btnResetLogo } = getElements();
     if (logoStatus) logoStatus.textContent = 'Logo Default DULUR KESWA';
     if (btnResetLogo) btnResetLogo.classList.add('hidden');
@@ -845,6 +874,8 @@ const WatermarkManager = (() => {
     const showAddress = el.showAddress ? el.showAddress.checked : true;
     const showStatus = el.showStatus ? el.showStatus.checked : false;
     const showValidity = el.showValidity ? el.showValidity.checked : true;
+    const showQR = el.showQR ? el.showQR.checked : true;
+    const showCompass = el.showCompass ? el.showCompass.checked : false;
     const showLogo = el.showLogo ? el.showLogo.checked : true;
     const position = el.wmPosition ? el.wmPosition.value : 'bottom-left';
     const opacity = el.wmOpacity ? parseFloat(el.wmOpacity.value) || 0.74 : 0.74;
@@ -885,6 +916,18 @@ const WatermarkManager = (() => {
       lines.push({ text: `Koordinat: ${valKoordinat}`, style: 'normal' });
     }
 
+    if (showCompass) {
+      let compassStr = '-';
+      if (compassHeading !== null && !Number.isNaN(compassHeading)) {
+        const dirs = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
+        const deg = Math.round(((compassHeading % 360) + 360) % 360);
+        const dir = dirs[Math.round(deg / 45) % 8];
+        compassStr = `${deg}° (${dir})`;
+      }
+      const elevStr = gpsAltitude !== null ? `${gpsAltitude} mdpl` : '-';
+      lines.push({ text: `Kompas: ${compassStr} | Elevasi: ${elevStr}`, style: 'normal' });
+    }
+
     if (showAddress) {
       if (valDesa) {
         lines.push({ text: `Lokasi: Desa ${valDesa}, Kec. Telagasari`, style: 'normal' });
@@ -908,8 +951,9 @@ const WatermarkManager = (() => {
     const baseScaleW = Math.min(targetW, targetH * 1.15);
     const margin = Math.max(12, Math.round(baseScaleW * 0.024));
     const sideReserve = showValidity ? Math.round(targetW * 0.025) : 0;
+    const qrAvailable = showQR && typeof window.qrcode === 'function';
 
-    if (lines.length > 0 || showMap) {
+    if (lines.length > 0 || showMap || qrAvailable) {
       // 4. Scale typography & box dimensions dynamically based on fontScale & orientation
       const fontSize = Math.max(10, Math.round(baseScaleW * 0.021 * fontScale));
       const lineHeight = Math.round(fontSize * 1.4);
@@ -923,7 +967,11 @@ const WatermarkManager = (() => {
       }
       const mapSize = showMap ? Math.max(44, Math.min(Math.round(baseScaleW * 0.34), Math.round(baseScaleW * 0.14 * mapScale))) : 0;
       const mapGap = showMap && lines.length > 0 ? Math.max(8, Math.round(fontSize * 0.8)) : 0;
-      const textAreaMaxWidth = Math.max(120, maxBoxWidth - padX * 2 - mapSize - mapGap - 8);
+
+      const qrSize = qrAvailable ? Math.max(48, Math.min(96, Math.round(baseScaleW * 0.095 * Math.min(1.2, Math.max(0.85, fontScale))))) : 0;
+      const qrGap = qrAvailable && (lines.length > 0 || showMap) ? Math.max(8, Math.round(fontSize * 0.75)) : 0;
+
+      const textAreaMaxWidth = Math.max(110, maxBoxWidth - padX * 2 - mapSize - mapGap - qrSize - qrGap - 8);
 
       const wrappedLines = [];
       lines.forEach((lineObj) => {
@@ -956,8 +1004,8 @@ const WatermarkManager = (() => {
       });
 
       const textBlockH = wrappedLines.length > 0 ? wrappedLines.length * lineHeight - Math.round(fontSize * 0.25) : 0;
-      const contentH = Math.max(mapSize, textBlockH);
-      const boxW = Math.min(maxBoxWidth, maxTextWidth + padX * 2 + mapSize + mapGap + 10);
+      const contentH = Math.max(mapSize, qrSize, textBlockH);
+      const boxW = Math.min(maxBoxWidth, maxTextWidth + padX * 2 + mapSize + mapGap + qrSize + qrGap + 10);
       const boxH = contentH + padY * 2;
 
       let boxX = margin;
@@ -1017,6 +1065,43 @@ const WatermarkManager = (() => {
           ctx.fillText(item.text, textX, textStartY + i * lineHeight);
         });
       }
+
+      // 7b. Draw QR Verification Code on right side of stamp box
+      if (qrAvailable) {
+        try {
+          const qrPayload = hasCoords
+            ? `https://maps.google.com/?q=${latNum.toFixed(6)},${lngNum.toFixed(6)}`
+            : `DULUR-KESWA:${validityCode}`;
+          const qr = window.qrcode(0, 'M');
+          qr.addData(qrPayload);
+          qr.make();
+          const count = qr.getModuleCount();
+          const qrX = boxX + boxW - padX - qrSize;
+          const qrY = boxY + Math.round((boxH - qrSize) / 2);
+
+          // White quiet zone
+          ctx.fillStyle = '#ffffff';
+          drawRoundedRect(ctx, qrX, qrY, qrSize, qrSize, 6);
+          ctx.fill();
+
+          const innerPad = Math.max(3, Math.round(qrSize * 0.08));
+          const cellSize = (qrSize - innerPad * 2) / count;
+          ctx.fillStyle = '#0f172a';
+          for (let r = 0; r < count; r++) {
+            for (let c = 0; c < count; c++) {
+              if (qr.isDark(r, c)) {
+                ctx.fillRect(
+                  qrX + innerPad + c * cellSize,
+                  qrY + innerPad + r * cellSize,
+                  Math.ceil(cellSize),
+                  Math.ceil(cellSize)
+                );
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
       ctx.restore();
     }
 
@@ -2112,6 +2197,181 @@ const WatermarkManager = (() => {
     if (latInput) latInput.addEventListener('change', onManualCoords);
     if (lngInput) lngInput.addEventListener('change', onManualCoords);
 
+    const prefControlIds = [
+      'instansi',
+      'judul-kegiatan',
+      'petugas',
+      'cam-orientation',
+      'cam-resolution',
+      'wm-font-scale',
+      'wm-show-brand',
+      'wm-show-instansi',
+      'wm-show-title',
+      'wm-show-petugas',
+      'wm-show-patient',
+      'wm-show-time',
+      'wm-show-coords',
+      'wm-show-map',
+      'wm-show-address',
+      'wm-show-status',
+      'wm-show-validity',
+      'wm-show-qr',
+      'wm-show-compass',
+      'wm-show-logo',
+      'wm-logo-position',
+      'wm-logo-scale',
+      'wm-map-style',
+      'wm-map-scale',
+      'wm-position',
+      'wm-opacity'
+    ];
+
+    function savePreferences() {
+      if (isRestoringPrefs) return;
+      try {
+        const data = {};
+        prefControlIds.forEach((id) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          data[id] = el.type === 'checkbox' ? el.checked : el.value;
+        });
+        localStorage.setItem(PREFS_KEY, JSON.stringify(data));
+      } catch (_) {}
+    }
+
+    function loadPreferences() {
+      isRestoringPrefs = true;
+      try {
+        const raw = localStorage.getItem(PREFS_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          prefControlIds.forEach((id) => {
+            const el = document.getElementById(id);
+            if (!el || typeof data[id] === 'undefined') return;
+            if (el.type === 'checkbox') {
+              el.checked = Boolean(data[id]);
+            } else {
+              el.value = String(data[id]);
+            }
+          });
+        }
+        const savedLogo = localStorage.getItem(LOGO_PREFS_KEY);
+        if (savedLogo) {
+          const parsed = JSON.parse(savedLogo);
+          if (parsed && parsed.dataUrl) {
+            const img = new Image();
+            img.onload = () => {
+              customLogoImage = img;
+              const { logoStatus, btnResetLogo } = getElements();
+              if (logoStatus) logoStatus.textContent = `Custom: ${parsed.name || 'Tersimpan'}`;
+              if (btnResetLogo) btnResetLogo.classList.remove('hidden');
+              renderWatermark();
+            };
+            img.src = parsed.dataUrl;
+          }
+        }
+      } catch (_) {}
+      isRestoringPrefs = false;
+    }
+
+    function applyPreset(presetName) {
+      const presets = {
+        standard: {
+          'wm-font-scale': '1',
+          'wm-opacity': '0.74',
+          'wm-show-brand': true,
+          'wm-show-instansi': true,
+          'wm-show-title': true,
+          'wm-show-petugas': true,
+          'wm-show-patient': true,
+          'wm-show-time': true,
+          'wm-show-coords': true,
+          'wm-show-address': true,
+          'wm-show-status': false,
+          'wm-show-map': true,
+          'wm-show-logo': true,
+          'wm-show-validity': true,
+          'wm-show-qr': true,
+          'wm-show-compass': false
+        },
+        minimal: {
+          'wm-font-scale': '0.9',
+          'wm-opacity': '0.50',
+          'wm-show-brand': false,
+          'wm-show-instansi': true,
+          'wm-show-title': false,
+          'wm-show-petugas': false,
+          'wm-show-patient': true,
+          'wm-show-time': true,
+          'wm-show-coords': true,
+          'wm-show-address': true,
+          'wm-show-status': false,
+          'wm-show-map': false,
+          'wm-show-logo': true,
+          'wm-show-validity': false,
+          'wm-show-qr': false,
+          'wm-show-compass': false
+        },
+        audit: {
+          'wm-font-scale': '1',
+          'wm-opacity': '0.90',
+          'wm-show-brand': true,
+          'wm-show-instansi': true,
+          'wm-show-title': true,
+          'wm-show-petugas': true,
+          'wm-show-patient': true,
+          'wm-show-time': true,
+          'wm-show-coords': true,
+          'wm-show-address': true,
+          'wm-show-status': true,
+          'wm-show-map': true,
+          'wm-show-logo': true,
+          'wm-show-validity': true,
+          'wm-show-qr': true,
+          'wm-show-compass': true
+        }
+      };
+      const cfg = presets[presetName];
+      if (!cfg) return;
+      Object.entries(cfg).forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (el.type === 'checkbox') el.checked = val;
+        else el.value = val;
+      });
+      savePreferences();
+      renderWatermark();
+    }
+
+    const btnPresetStd = document.getElementById('btn-preset-standard');
+    const btnPresetMin = document.getElementById('btn-preset-minimal');
+    const btnPresetAudit = document.getElementById('btn-preset-audit');
+    if (btnPresetStd) btnPresetStd.addEventListener('click', () => applyPreset('standard'));
+    if (btnPresetMin) btnPresetMin.addEventListener('click', () => applyPreset('minimal'));
+    if (btnPresetAudit) btnPresetAudit.addEventListener('click', () => applyPreset('audit'));
+
+    // Compass heading tracking (iOS webkitCompassHeading & Android deviceorientationabsolute)
+    const onCompassEvent = (e) => {
+      let heading = null;
+      if (typeof e.webkitCompassHeading === 'number') {
+        heading = e.webkitCompassHeading;
+      } else if (e.absolute === true && typeof e.alpha === 'number') {
+        heading = (360 - e.alpha) % 360;
+      }
+      if (heading !== null && !Number.isNaN(heading)) {
+        const prev = compassHeading;
+        compassHeading = heading;
+        if (prev === null || Math.abs(prev - heading) >= 5) {
+          const { showCompass } = getElements();
+          if (showCompass && showCompass.checked) {
+            renderLiveOverlay();
+          }
+        }
+      }
+    };
+    window.addEventListener('deviceorientationabsolute', onCompassEvent);
+    window.addEventListener('deviceorientation', onCompassEvent);
+
     const liveIds = [
       'instansi',
       'judul-kegiatan',
@@ -2135,6 +2395,8 @@ const WatermarkManager = (() => {
       'wm-show-address',
       'wm-show-status',
       'wm-show-validity',
+      'wm-show-qr',
+      'wm-show-compass',
       'wm-show-logo',
       'wm-logo-position',
       'wm-logo-scale',
@@ -2146,17 +2408,34 @@ const WatermarkManager = (() => {
     liveIds.forEach((id) => {
       const el = document.getElementById(id);
       if (el) {
-        el.addEventListener('input', renderWatermark);
-        el.addEventListener('change', renderWatermark);
+        el.addEventListener('input', () => {
+          renderWatermark();
+          savePreferences();
+        });
+        el.addEventListener('change', () => {
+          renderWatermark();
+          savePreferences();
+        });
       }
     });
+
+    ['cam-orientation', 'cam-resolution'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', savePreferences);
+    });
+    const btnCycleOrientSave = document.getElementById('btn-cycle-orientation');
+    const btnProResSave = document.getElementById('btn-pro-res');
+    if (btnCycleOrientSave) btnCycleOrientSave.addEventListener('click', savePreferences);
+    if (btnProResSave) btnProResSave.addEventListener('click', savePreferences);
 
     document.querySelectorAll('input[name="kepatuhanObat"], input[name="kondisiPasien"]').forEach((radio) => {
       radio.addEventListener('change', renderWatermark);
     });
 
+    loadPreferences();
     detectedPhoneOrientation = isViewportLandscape() ? 'landscape' : 'portrait';
     populateAudioDevices();
+    applyCameraFrameLayout();
     updateCameraBadges();
   }
 

@@ -126,9 +126,87 @@
     manualTimeEdited = false;
     setDefaultVisitTime();
     updateQuickPatientPill();
+    clearSignature();
     WatermarkManager.clearPhoto();
     WatermarkManager.fetchGPS();
     switchTab('camera');
+  }
+
+  let hasSignature = false;
+  let sigDrawing = false;
+
+  function ensureSignatureCanvasSize() {
+    const sigCanvas = document.getElementById('signature-canvas');
+    if (!sigCanvas) return;
+    const rect = sigCanvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0 && (sigCanvas.width !== Math.round(rect.width) || sigCanvas.height !== Math.round(rect.height))) {
+      sigCanvas.width = Math.round(rect.width);
+      sigCanvas.height = Math.round(rect.height);
+    }
+  }
+
+  function clearSignature() {
+    const sigCanvas = document.getElementById('signature-canvas');
+    const placeholder = document.getElementById('signature-placeholder');
+    hasSignature = false;
+    sigDrawing = false;
+    if (sigCanvas) {
+      sigCanvas.getContext('2d').clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+    }
+    if (placeholder) placeholder.classList.remove('hidden');
+  }
+
+  function getSignatureDataURL() {
+    const sigCanvas = document.getElementById('signature-canvas');
+    if (!sigCanvas || !hasSignature) return null;
+    return sigCanvas.toDataURL('image/png');
+  }
+
+  function initSignaturePad() {
+    const sigCanvas = document.getElementById('signature-canvas');
+    const btnClear = document.getElementById('btn-clear-signature');
+    const placeholder = document.getElementById('signature-placeholder');
+    if (!sigCanvas) return;
+
+    const getCoords = (e) => {
+      const rect = sigCanvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * sigCanvas.width,
+        y: ((e.clientY - rect.top) / rect.height) * sigCanvas.height
+      };
+    };
+
+    sigCanvas.addEventListener('pointerdown', (e) => {
+      ensureSignatureCanvasSize();
+      sigDrawing = true;
+      hasSignature = true;
+      if (placeholder) placeholder.classList.add('hidden');
+      const ctx = sigCanvas.getContext('2d');
+      const { x, y } = getCoords(e);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#0f172a';
+      sigCanvas.setPointerCapture(e.pointerId);
+    });
+
+    sigCanvas.addEventListener('pointermove', (e) => {
+      if (!sigDrawing) return;
+      const ctx = sigCanvas.getContext('2d');
+      const { x, y } = getCoords(e);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    });
+
+    const stopDraw = () => {
+      sigDrawing = false;
+    };
+    sigCanvas.addEventListener('pointerup', stopDraw);
+    sigCanvas.addEventListener('pointercancel', stopDraw);
+
+    if (btnClear) btnClear.addEventListener('click', clearSignature);
   }
 
   function showSuccessModalWithCountdown(syncResult) {
@@ -159,6 +237,7 @@
   }
 
   function initFormLogic() {
+    initSignaturePad();
     // Quick-select chips for Petugas
     const petugasInput = document.getElementById('petugas');
     document.querySelectorAll('.petugas-chip').forEach((chip) => {
@@ -261,6 +340,8 @@
           alamatGps,
           kodeValiditas,
           photoDataUrl,
+          signatureRole: document.getElementById('signature-role')?.value || 'Petugas Kunjungan',
+          signatureDataUrl: getSignatureDataURL(),
           createdAt: new Date().toISOString()
         };
 
