@@ -5,10 +5,10 @@ const WatermarkManager = (() => {
   const MAP_ZOOM = 16;
 
   const RESOLUTION_PROFILES = {
-    hd: { label: 'HD', width: 1280, height: 720, quality: 0.85 },
-    fhd: { label: 'FHD', width: 1920, height: 1080, quality: 0.90 },
-    qhd: { label: '2K', width: 2560, height: 1440, quality: 0.93 },
-    uhd: { label: '4K', width: 3840, height: 2160, quality: 0.95 }
+    hd: { label: 'HD', width: 1280, height: 720, width43: 1280, height43: 960, quality: 0.85 },
+    fhd: { label: 'FHD', width: 1920, height: 1080, width43: 1600, height43: 1200, quality: 0.90 },
+    qhd: { label: '2K', width: 2560, height: 1440, width43: 2560, height43: 1920, quality: 0.93 },
+    uhd: { label: '4K', width: 3840, height: 2160, width43: 3840, height43: 2880, quality: 0.95 }
   };
 
   let rawImage = null; // Original loaded HTMLImageElement kept in memory for live re-renders
@@ -970,7 +970,7 @@ const WatermarkManager = (() => {
   }
 
   function applyCameraFrameLayout() {
-    const { cameraStage, cameraFrame } = getElements();
+    const { cameraStage, cameraFrame, liveVideo } = getElements();
     if (!cameraStage || !cameraFrame) return;
 
     const orient = getOrientationMode();
@@ -984,19 +984,27 @@ const WatermarkManager = (() => {
       'landscape-full': 16 / 9
     };
 
+    let targetAspect = null;
     if (orient === 'auto') {
-      // Follow OS viewport rotation if unlocked; if OS locked to portrait while phone tilted landscape, adapt to 4:3 landscape frame!
-      if (!isViewportLandscape() && detectedPhoneOrientation === 'landscape') {
-        const w = stageW;
-        const h = Math.min(stageH, Math.round(w * (3 / 4)));
-        cameraFrame.style.width = `${w}px`;
-        cameraFrame.style.height = `${h}px`;
+      const wantLandscape = isViewportLandscape() || detectedPhoneOrientation === 'landscape';
+      if (liveVideo && liveVideo.videoWidth && liveVideo.videoHeight) {
+        const streamAspect = liveVideo.videoWidth / liveVideo.videoHeight;
+        // If phone tilted to landscape while OS locked portrait, or vice-versa, orient the frame accordingly
+        if (wantLandscape && streamAspect < 1) {
+          targetAspect = 1 / streamAspect;
+        } else if (!wantLandscape && streamAspect > 1) {
+          targetAspect = 1 / streamAspect;
+        } else {
+          targetAspect = streamAspect;
+        }
       } else {
-        cameraFrame.style.width = '100%';
-        cameraFrame.style.height = '100%';
+        targetAspect = wantLandscape ? (4 / 3) : (3 / 4);
       }
     } else if (aspectMap[orient]) {
-      const targetAspect = aspectMap[orient];
+      targetAspect = aspectMap[orient];
+    }
+
+    if (targetAspect) {
       let w = stageW;
       let h = Math.round(w / targetAspect);
       if (h > stageH) {
@@ -1005,6 +1013,9 @@ const WatermarkManager = (() => {
       }
       cameraFrame.style.width = `${w}px`;
       cameraFrame.style.height = `${h}px`;
+    } else {
+      cameraFrame.style.width = '100%';
+      cameraFrame.style.height = '100%';
     }
 
     updateCameraBadges();
@@ -1050,6 +1061,11 @@ const WatermarkManager = (() => {
 
     if (caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number') {
       hwZoomSupported = true;
+      const zoomSlider = document.getElementById('pro-zoom-slider');
+      if (zoomSlider) {
+        zoomSlider.min = String(caps.zoom.min);
+        zoomSlider.max = String(Math.min(8, caps.zoom.max));
+      }
       const clamped = Math.max(caps.zoom.min, Math.min(caps.zoom.max, proZoom));
       advanced.zoom = clamped;
     } else {
@@ -1239,9 +1255,12 @@ const WatermarkManager = (() => {
 
     const profile = getResolutionProfile();
     const orient = getOrientationMode();
+    const isWide169 = orient === 'portrait-full' || orient === 'landscape-full';
     const isPortraitLayout = orient === 'portrait' || orient === 'portrait-full' || (orient === 'auto' && !isViewportLandscape() && detectedPhoneOrientation !== 'landscape');
-    const idealW = isPortraitLayout ? profile.height : profile.width;
-    const idealH = isPortraitLayout ? profile.width : profile.height;
+    const reqW = isWide169 ? profile.width : profile.width43;
+    const reqH = isWide169 ? profile.height : profile.height43;
+    const idealW = isPortraitLayout ? reqH : reqW;
+    const idealH = isPortraitLayout ? reqW : reqH;
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -1741,6 +1760,19 @@ const WatermarkManager = (() => {
 
     // Gyro/Accelerometer listeners for Ultra-Steady EIS & Auto-Rotation
     window.addEventListener('devicemotion', (e) => {
+      // Gravity-based auto-rotation fallback (when OS auto-rotate is locked)
+      if (getOrientationMode() === 'auto' && !isViewportLandscape() && e.accelerationIncludingGravity) {
+        const ax = Math.abs(e.accelerationIncludingGravity.x || 0);
+        const ay = Math.abs(e.accelerationIncludingGravity.y || 0);
+        if (ax > 6.5 && ay < 4.5 && detectedPhoneOrientation !== 'landscape') {
+          detectedPhoneOrientation = 'landscape';
+          applyCameraFrameLayout();
+        } else if (ay > 6.5 && ax < 4.5 && detectedPhoneOrientation !== 'portrait') {
+          detectedPhoneOrientation = 'portrait';
+          applyCameraFrameLayout();
+        }
+      }
+
       if (eisMode === 'off') return;
       const rot = e.rotationRate;
       const acc = e.acceleration;
@@ -1765,7 +1797,7 @@ const WatermarkManager = (() => {
       const absG = Math.abs(e.gamma);
       const absB = Math.abs(e.beta);
       let next = detectedPhoneOrientation;
-      if (absG > 48 && absB < 45) {
+      if (absG > 45 && absB < 45) {
         next = 'landscape';
       } else if (absG < 32 && absB > 45) {
         next = 'portrait';
