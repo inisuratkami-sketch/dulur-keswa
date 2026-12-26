@@ -720,12 +720,19 @@ const WatermarkManager = (() => {
     }
 
     ctx.save();
-    ctx.fillStyle = `rgba(15, 23, 42, ${Math.min(0.85, opacity + 0.05)})`;
-    drawRoundedRect(ctx, x, y, pillW, pillH, 10);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(94, 234, 212, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    if (opacity > 0) {
+      ctx.fillStyle = `rgba(15, 23, 42, ${Math.min(0.85, opacity + 0.05)})`;
+      drawRoundedRect(ctx, x, y, pillW, pillH, 10);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(94, 234, 212, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 1;
+    }
 
     const iconX = x + pad;
     const iconY = y + Math.round(pad / 2);
@@ -933,7 +940,10 @@ const WatermarkManager = (() => {
     const showCompass = el.showCompass ? el.showCompass.checked : false;
     const showLogo = el.showLogo ? el.showLogo.checked : true;
     const position = el.wmPosition ? el.wmPosition.value : 'bottom-left';
-    const opacity = el.wmOpacity ? parseFloat(el.wmOpacity.value) || 0.74 : 0.74;
+    const parsedOp = el.wmOpacity ? parseFloat(el.wmOpacity.value) : 0.74;
+    const opacity = Number.isNaN(parsedOp) ? 0.74 : parsedOp;
+    const isTransparentBox = opacity <= 0;
+    const template = el.wmTemplate ? el.wmTemplate.value : 'classic';
     const validityCode = computeValidityCode();
     const valAlamatGps = (el.alamatGps?.value || '').trim();
 
@@ -941,17 +951,28 @@ const WatermarkManager = (() => {
       ensureMiniMapTile(latNum, lngNum);
     }
 
-    // 3. Build dynamic watermark lines based on user toggles
+    // 3. Build dynamic watermark lines based on user toggles & template deduplication
+    const headerHasBrand = ['badge-checkin', 'official-card', 'neon-hud', 'minimal-bar', 'news-lower', 'medical-pro'].includes(template)
+      || ((template === 'clean-title' || template === 'report-table') && !showTitle);
+    const headerHasInstansi = (template === 'medical-pro')
+      || ((template === 'clean-title' || template === 'report-table' || template === 'minimal-bar' || template === 'news-lower') && !showTitle && !showBrand);
+    const headerHasTitle = (['clean-title', 'report-table', 'minimal-bar', 'news-lower'].includes(template) && showTitle)
+      || (template === 'official-card' && !showBrand && showTitle)
+      || (template === 'medical-pro' && !showBrand && !showInstansi && showTitle);
+    const headerHasTime = ['big-clock', 'badge-checkin', 'official-card', 'neon-hud', 'minimal-bar'].includes(template);
+
     const lines = [];
-    if (showBrand && showInstansi) {
+    const effShowBrand = showBrand && !headerHasBrand;
+    const effShowInstansi = showInstansi && !headerHasInstansi;
+    if (effShowBrand && effShowInstansi) {
       lines.push({ text: `DULUR KESWA | ${valInstansi}`, style: 'header' });
-    } else if (showBrand) {
+    } else if (effShowBrand) {
       lines.push({ text: 'DULUR KESWA', style: 'header' });
-    } else if (showInstansi) {
+    } else if (effShowInstansi) {
       lines.push({ text: valInstansi, style: 'header' });
     }
 
-    if (showTitle) {
+    if (showTitle && !headerHasTitle) {
       lines.push({ text: `Kegiatan: ${valJudul}`, style: 'title' });
     }
 
@@ -963,7 +984,7 @@ const WatermarkManager = (() => {
       lines.push({ text: `Pasien: ${valPasien}`, style: 'normal' });
     }
 
-    if (showTime) {
+    if (showTime && !headerHasTime) {
       lines.push({ text: `Waktu: ${valWaktu}`, style: 'normal' });
     }
 
@@ -1062,13 +1083,12 @@ const WatermarkManager = (() => {
         if (w > maxTextWidth) maxTextWidth = w;
       });
 
-      const template = el.wmTemplate ? el.wmTemplate.value : 'classic';
       const dateParts = formatDatePartsWIB(el.waktu.value);
       const qrPayload = hasCoords
         ? `https://maps.google.com/?q=${latNum.toFixed(6)},${lngNum.toFixed(6)}`
         : `DULUR-KESWA:${validityCode}`;
 
-      // Header height for Timemark-style templates
+      // Header height for Timemark-style & Pro templates
       let tmHeaderH = 0;
       let tmHeaderMinW = 0;
       if (template === 'big-clock') {
@@ -1086,6 +1106,18 @@ const WatermarkManager = (() => {
       } else if (template === 'report-table') {
         tmHeaderH = Math.round(fontSize * 2.4);
         tmHeaderMinW = Math.round(fontSize * 15);
+      } else if (template === 'medical-pro') {
+        tmHeaderH = Math.round(fontSize * 2.5);
+        tmHeaderMinW = Math.round(fontSize * 15.5);
+      } else if (template === 'neon-hud') {
+        tmHeaderH = Math.round(fontSize * 2.1);
+        tmHeaderMinW = Math.round(fontSize * 14.5);
+      } else if (template === 'minimal-bar') {
+        tmHeaderH = Math.round(fontSize * 1.9);
+        tmHeaderMinW = Math.round(fontSize * 13.5);
+      } else if (template === 'news-lower') {
+        tmHeaderH = Math.round(fontSize * 2.5);
+        tmHeaderMinW = Math.round(fontSize * 16);
       }
 
       const textBlockH = wrappedLines.length > 0 ? wrappedLines.length * lineHeight - Math.round(fontSize * 0.25) : 0;
@@ -1115,17 +1147,26 @@ const WatermarkManager = (() => {
 
       ctx.save();
 
+      if (isTransparentBox) {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+        ctx.shadowBlur = 5;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 1;
+      }
+
       // 5. Draw Box Background & Header per Template
       let accentColor = '#14b8a6';
       let isLightBody = false;
 
       if (template === 'official-card') {
-        ctx.fillStyle = `rgba(23, 37, 84, ${Math.max(0.84, opacity)})`;
-        drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 12);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        if (!isTransparentBox) {
+          ctx.fillStyle = `rgba(23, 37, 84, ${Math.max(0.84, opacity)})`;
+          drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 12);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
         accentColor = '#f59e0b';
 
         // Shield icon + Gold title
@@ -1165,38 +1206,98 @@ const WatermarkManager = (() => {
         ctx.fillText(`WIB  ${dateParts.dayName}`, boxX + padX + tW + 8, timeY + Math.round(fontSize * 0.2));
         ctx.fillText(dateParts.dateLong, boxX + padX + tW + 8, timeY + Math.round(fontSize * 1.25));
       } else if (template === 'report-table') {
-        isLightBody = true;
-        // Light body
-        ctx.fillStyle = `rgba(248, 250, 252, ${Math.max(0.88, opacity)})`;
-        drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(30, 64, 175, 0.35)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
+        isLightBody = !isTransparentBox;
+        if (!isTransparentBox) {
+          ctx.fillStyle = `rgba(248, 250, 252, ${Math.max(0.88, opacity)})`;
+          drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(30, 64, 175, 0.35)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
 
-        // Blue Header Bar
+          // Blue Header Bar
+          const hdrH = padY + tmHeaderH;
+          ctx.save();
+          drawRoundedRect(ctx, boxX, boxY, boxW, hdrH, 10);
+          ctx.clip();
+          ctx.fillStyle = '#1d4ed8';
+          ctx.fillRect(boxX, boxY, boxW, hdrH);
+          ctx.restore();
+        }
+
         const hdrH = padY + tmHeaderH;
-        ctx.save();
-        drawRoundedRect(ctx, boxX, boxY, boxW, hdrH, 10);
-        ctx.clip();
-        ctx.fillStyle = '#1d4ed8';
-        ctx.fillRect(boxX, boxY, boxW, hdrH);
-        ctx.restore();
-
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = isTransparentBox ? '#60a5fa' : '#ffffff';
         ctx.font = `800 ${Math.round(fontSize * 1.25)}px "Plus Jakarta Sans", Arial, sans-serif`;
-        ctx.textAlign = 'center';
+        ctx.textAlign = isTransparentBox ? 'left' : 'center';
         ctx.textBaseline = 'middle';
         const tblTitle = showTitle ? valJudul : (showBrand ? 'LAPORAN DULUR KESWA' : valInstansi);
-        ctx.fillText(tblTitle, boxX + boxW / 2, boxY + hdrH / 2, boxW - padX * 2);
+        const tblX = isTransparentBox ? (boxX + padX) : (boxX + boxW / 2);
+        ctx.fillText(tblTitle, tblX, boxY + hdrH / 2, boxW - padX * 2);
         ctx.textAlign = 'left';
         accentColor = '#1d4ed8';
-      } else {
-        // 'classic', 'big-clock', 'clean-title', 'badge-checkin'
-        const bgAlpha = template === 'classic' ? opacity : Math.max(0.35, opacity * 0.72);
-        ctx.fillStyle = `rgba(15, 23, 42, ${bgAlpha})`;
-        drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
+      } else if (template === 'medical-pro') {
+        isLightBody = !isTransparentBox;
+        if (!isTransparentBox) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${Math.max(0.9, opacity)})`;
+          drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(13, 148, 136, 0.35)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          const hdrH = padY + tmHeaderH;
+          ctx.save();
+          drawRoundedRect(ctx, boxX, boxY, boxW, hdrH, 10);
+          ctx.clip();
+          ctx.fillStyle = '#0f766e';
+          ctx.fillRect(boxX, boxY, boxW, hdrH);
+          ctx.restore();
+        }
+
+        const hdrH = padY + tmHeaderH;
+        const cSize = Math.round(fontSize * 1.45);
+        const cX = boxX + padX;
+        const cY = boxY + Math.round((hdrH - cSize) / 2);
+        ctx.fillStyle = '#14b8a6';
+        drawRoundedRect(ctx, cX, cY, cSize, cSize, 4);
         ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${Math.round(fontSize * 1.15)}px "Plus Jakarta Sans", Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('+', cX + cSize / 2, cY + cSize / 2 + 1);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = isTransparentBox ? '#5eead4' : '#ffffff';
+        ctx.font = `800 ${Math.round(fontSize * 1.15)}px "Plus Jakarta Sans", Arial, sans-serif`;
+        const medHdr = (showBrand && showInstansi)
+          ? `DULUR KESWA | ${valInstansi}`
+          : (showBrand ? 'DULUR KESWA' : (showInstansi ? valInstansi : valJudul));
+        ctx.fillText(medHdr, cX + cSize + 8, boxY + hdrH / 2, boxW - padX * 2 - cSize - 10);
+        accentColor = '#0d9488';
+      } else {
+        // Dark-backed templates: 'classic', 'big-clock', 'clean-title', 'badge-checkin', 'neon-hud', 'minimal-bar', 'news-lower'
+        if (!isTransparentBox) {
+          let bgAlpha = opacity;
+          if (template === 'big-clock' || template === 'clean-title' || template === 'badge-checkin') {
+            bgAlpha = Math.max(0.35, opacity * 0.72);
+          } else if (template === 'minimal-bar') {
+            bgAlpha = Math.max(0.3, opacity * 0.75);
+          } else if (template === 'neon-hud') {
+            bgAlpha = Math.max(0.55, opacity * 0.88);
+          }
+          ctx.fillStyle = template === 'neon-hud'
+            ? `rgba(2, 6, 23, ${bgAlpha})`
+            : `rgba(15, 23, 42, ${bgAlpha})`;
+          drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 10);
+          ctx.fill();
+
+          if (template === 'neon-hud') {
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+          }
+        }
 
         if (template === 'classic') {
           ctx.fillStyle = '#14b8a6';
@@ -1262,19 +1363,76 @@ const WatermarkManager = (() => {
             ctx.font = `800 ${Math.round(fontSize * 1.25)}px "Plus Jakarta Sans", Arial, sans-serif`;
             ctx.textAlign = 'left';
             ctx.fillText(dateParts.time, hdrX + badgeW + 10, hdrY + pillH / 2);
+          } else if (template === 'neon-hud') {
+            accentColor = '#22d3ee';
+            ctx.font = `800 ${Math.round(fontSize * 1.15)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+            const hudMidY = hdrY + tmHeaderH / 2;
+            const hudTime = `[ ${dateParts.time} WIB ]`;
+            ctx.fillStyle = '#22d3ee';
+            ctx.fillText(hudTime, hdrX, hudMidY);
+            const htW = ctx.measureText(hudTime).width;
+            if (showBrand) {
+              ctx.fillStyle = '#5eead4';
+              ctx.font = `700 ${Math.round(fontSize * 1.05)}px "Plus Jakarta Sans", Arial, sans-serif`;
+              ctx.fillText('• DULUR KESWA', hdrX + htW + 8, hudMidY);
+            }
+          } else if (template === 'minimal-bar') {
+            accentColor = '#10b981';
+            ctx.fillStyle = '#10b981';
+            ctx.fillRect(boxX + padX, boxY + 2, boxW - padX * 2, 2);
+            const minMidY = hdrY + tmHeaderH / 2;
+            ctx.font = `800 ${Math.round(fontSize * 1.05)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+            const timeTag = `${dateParts.time} WIB`;
+            const ttW = ctx.measureText(timeTag).width + 12;
+            const tagH = Math.round(fontSize * 1.5);
+            ctx.fillStyle = '#10b981';
+            drawRoundedRect(ctx, hdrX, minMidY - tagH / 2, ttW, tagH, 4);
+            ctx.fill();
+            ctx.fillStyle = '#022c22';
+            ctx.fillText(timeTag, hdrX + 6, minMidY);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `700 ${Math.round(fontSize * 1.15)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            const minTitle = showTitle ? valJudul : (showInstansi ? valInstansi : 'DULUR KESWA');
+            ctx.fillText(minTitle, hdrX + ttW + 8, minMidY, boxW - padX * 2 - ttW - 10);
+          } else if (template === 'news-lower') {
+            accentColor = '#ef4444';
+            const tagTxt = showBrand ? 'DULUR KESWA' : 'DOKUMENTASI';
+            ctx.font = `800 ${Math.round(fontSize * 1.0)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            const tTxtW = ctx.measureText(tagTxt).width + 16;
+            const tagH = Math.round(fontSize * 1.85);
+            const newsMidY = hdrY + tmHeaderH / 2;
+            ctx.fillStyle = '#dc2626';
+            drawRoundedRect(ctx, hdrX, newsMidY - tagH / 2, tTxtW, tagH, 4);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'center';
+            ctx.fillText(tagTxt, hdrX + tTxtW / 2, newsMidY);
+
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#fde047';
+            ctx.font = `800 ${Math.round(fontSize * 1.25)}px "Plus Jakarta Sans", Arial, sans-serif`;
+            const newsHeadline = showTitle ? valJudul : (showInstansi ? valInstansi : dateParts.dateLong);
+            ctx.fillText(newsHeadline, hdrX + tTxtW + 10, newsMidY, boxW - padX * 2 - tTxtW - 12);
           }
         }
       }
 
       const bodyTopY = boxY + padY + (tmHeaderH > 0 ? tmHeaderH + Math.round(fontSize * 0.5) : 0);
 
-      // Gold left accent bar for Timemark body (non-classic, non-report-table)
-      if (template !== 'classic' && template !== 'report-table' && wrappedLines.length > 0) {
+      // Left accent bar for body (non-classic, non-report-table, non-medical-pro)
+      if (template !== 'classic' && template !== 'report-table' && template !== 'medical-pro' && wrappedLines.length > 0) {
         ctx.fillStyle = accentColor;
         ctx.fillRect(boxX + padX, bodyTopY + 2, 3, bodyH - 4);
       }
 
-      const bodyLeftOffset = template === 'classic' ? (padX + 4) : (padX + (template !== 'report-table' ? 10 : 0));
+      const bodyLeftOffset = template === 'classic'
+        ? (padX + 4)
+        : (padX + (template !== 'report-table' && template !== 'medical-pro' ? 10 : 0));
 
       // 6. Draw Mini-Map if enabled
       if (showMap) {
