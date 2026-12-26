@@ -1440,9 +1440,9 @@ const WatermarkManager = (() => {
     const frameH = cameraFrame && cameraFrame.clientHeight ? cameraFrame.clientHeight : vh;
     const targetAspect = frameW / Math.max(1, frameH);
 
-    // Cap video compositor at 1280/1920 for smooth 30fps real-time stamp encoding
+    // Optimize video compositor resolution for smooth 30fps mobile hardware encoding
     const profile = getResolutionProfile();
-    const maxRecEdge = Math.min(1920, profile.width);
+    const maxRecEdge = profile.width >= 2560 ? 1440 : 1280;
     let recW;
     let recH;
     if (targetAspect >= 1) {
@@ -1459,7 +1459,18 @@ const WatermarkManager = (() => {
     const recCanvas = document.createElement('canvas');
     recCanvas.width = recW;
     recCanvas.height = recH;
-    const recCtx = recCanvas.getContext('2d');
+    const recCtx = recCanvas.getContext('2d', { alpha: false });
+
+    // Pre-render stamp overlay to offscreen cache (refreshed 1x/sec instead of 30x/sec!)
+    const stampCacheCanvas = document.createElement('canvas');
+    stampCacheCanvas.width = recW;
+    stampCacheCanvas.height = recH;
+    const stampCacheCtx = stampCacheCanvas.getContext('2d');
+    const refreshStampCache = () => {
+      stampCacheCtx.clearRect(0, 0, recW, recH);
+      drawWatermarkLayer(stampCacheCtx, recW, recH);
+    };
+    refreshStampCache();
 
     isRecording = true;
     recordedChunks = [];
@@ -1486,7 +1497,8 @@ const WatermarkManager = (() => {
       recCtx.drawImage(liveVideo, sx, sy, cropW, cropH, 0, 0, recW, recH);
       recCtx.restore();
 
-      drawWatermarkLayer(recCtx, recW, recH);
+      // Fast GPU-to-GPU blit of cached stamp
+      recCtx.drawImage(stampCacheCanvas, 0, 0);
       recAnimId = requestAnimationFrame(drawLoop);
     };
     drawLoop();
@@ -1498,11 +1510,13 @@ const WatermarkManager = (() => {
     }
     const combinedStream = new MediaStream(tracks);
 
+    // Prefer hardware-accelerated H.264 / VP8 over CPU-heavy VP9 on mobile
     const mimeCandidates = [
-      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=h264,opus',
+      'video/mp4',
       'video/webm;codecs=vp8,opus',
       'video/webm',
-      'video/mp4'
+      'video/webm;codecs=vp9,opus'
     ];
     let selectedMime = '';
     for (const mime of mimeCandidates) {
@@ -1515,7 +1529,7 @@ const WatermarkManager = (() => {
 
     try {
       mediaRecorder = selectedMime
-        ? new MediaRecorder(combinedStream, { mimeType: selectedMime, videoBitsPerSecond: 4000000 })
+        ? new MediaRecorder(combinedStream, { mimeType: selectedMime, videoBitsPerSecond: 3500000 })
         : new MediaRecorder(combinedStream);
     } catch (err) {
       isRecording = false;
@@ -1545,12 +1559,13 @@ const WatermarkManager = (() => {
       if (videoPreviewWrap) videoPreviewWrap.classList.remove('hidden');
     };
 
-    mediaRecorder.start(250);
+    mediaRecorder.start(500);
     recTimerId = setInterval(() => {
       recSeconds++;
       const mm = String(Math.floor(recSeconds / 60)).padStart(2, '0');
       const ss = String(recSeconds % 60).padStart(2, '0');
       if (recText) recText.textContent = `${mm}:${ss}`;
+      refreshStampCache();
     }, 1000);
   }
 
