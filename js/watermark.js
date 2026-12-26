@@ -118,6 +118,8 @@ const WatermarkManager = (() => {
       mapStyle: document.getElementById('wm-map-style'),
       mapScale: document.getElementById('wm-map-scale'),
       mapScaleLabel: document.getElementById('wm-map-scale-label'),
+      qrScale: document.getElementById('wm-qr-scale'),
+      qrScaleLabel: document.getElementById('wm-qr-scale-label'),
       wmPosition: document.getElementById('wm-position'),
       wmOpacity: document.getElementById('wm-opacity'),
       logoStatus: document.getElementById('wm-logo-status'),
@@ -968,7 +970,11 @@ const WatermarkManager = (() => {
       const mapSize = showMap ? Math.max(44, Math.min(Math.round(baseScaleW * 0.34), Math.round(baseScaleW * 0.14 * mapScale))) : 0;
       const mapGap = showMap && lines.length > 0 ? Math.max(8, Math.round(fontSize * 0.8)) : 0;
 
-      const qrSize = qrAvailable ? Math.max(48, Math.min(96, Math.round(baseScaleW * 0.095 * Math.min(1.2, Math.max(0.85, fontScale))))) : 0;
+      const qrScale = el.qrScale ? parseFloat(el.qrScale.value) || 1.25 : 1.25;
+      if (el.qrScaleLabel) {
+        el.qrScaleLabel.textContent = `${Math.round(qrScale * 100)}%`;
+      }
+      const qrSize = qrAvailable ? Math.max(56, Math.min(Math.round(baseScaleW * 0.32), Math.round(baseScaleW * 0.115 * qrScale))) : 0;
       const qrGap = qrAvailable && (lines.length > 0 || showMap) ? Math.max(8, Math.round(fontSize * 0.75)) : 0;
 
       const textAreaMaxWidth = Math.max(110, maxBoxWidth - padX * 2 - mapSize - mapGap - qrSize - qrGap - 8);
@@ -2222,6 +2228,7 @@ const WatermarkManager = (() => {
       'wm-logo-scale',
       'wm-map-style',
       'wm-map-scale',
+      'wm-qr-scale',
       'wm-position',
       'wm-opacity'
     ];
@@ -2402,6 +2409,7 @@ const WatermarkManager = (() => {
       'wm-logo-scale',
       'wm-map-style',
       'wm-map-scale',
+      'wm-qr-scale',
       'wm-position',
       'wm-opacity'
     ];
