@@ -91,7 +91,86 @@
       <!-- ==================== TAB 1 (DEFAULT): LIVE KAMERA STAMP ==================== -->
       <section id="tab-panel-camera" class="tab-panel relative flex-1 flex flex-col bg-slate-950 overflow-hidden select-none">
 
-        <!-- Camera Stage (Centers & sizes frame for Auto / Portrait / Landscape) -->
+        <!-- Top Docked Camera Bar (2 clean rows: Status + Quick Tools — zero overlap with stamp) -->
+        <div id="camera-top-hud" class="shrink-0 z-20 bg-slate-950 border-b border-white/10 px-2.5 py-2 space-y-1.5">
+          <!-- Row 1: Brand, Resolution, Rec Timer & GPS -->
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-tosca-500 to-medblue-500 flex items-center justify-center shadow shrink-0">
+                <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                </svg>
+              </div>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <p class="text-[11px] font-extrabold text-white tracking-wide leading-none truncate">DULUR KESWA</p>
+                <span id="cam-res-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-200 border border-teal-400/30 shrink-0">FHD • Auto</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0 min-w-0">
+              <span id="rec-timer-badge" class="hidden items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white animate-pulse">
+                <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+                <span id="rec-timer-text">00:00</span>
+              </span>
+              <button id="btn-install-pwa" type="button" class="hidden text-[10px] font-bold bg-white text-tosca-700 hover:bg-teal-50 px-2 py-1 rounded-lg transition">
+                + Install
+              </button>
+              <button type="button" id="btn-cam-refresh-gps" title="Ketuk untuk perbarui GPS" class="flex items-center min-w-0 max-w-[165px] sm:max-w-[240px]">
+                <span id="gps-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-white/15 truncate">
+                  Mencari GPS...
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Row 2: Evenly-spaced Camera Quick Tools -->
+          <div class="grid grid-cols-7 gap-1 bg-slate-900/95 rounded-xl p-1 border border-white/10">
+            <button type="button" id="btn-toggle-eis" title="Anti-Guncangan (Off / Stabil / Ultra Stabil)"
+              class="h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-white border border-white/10 flex items-center justify-center gap-1 text-[10px] font-bold transition">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+              <span id="btn-eis-label" class="truncate">EIS</span>
+            </button>
+            <button type="button" id="btn-toggle-torch" title="Flash / Lampu Kamera"
+              class="h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-white border border-white/10 flex items-center justify-center transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            </button>
+            <button type="button" id="btn-toggle-grid" title="Grid SLR (3x3)"
+              class="h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-white border border-white/10 flex items-center justify-center transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 9h16M4 15h16M9 4v16M15 4v16" />
+              </svg>
+            </button>
+            <button type="button" id="btn-cycle-orientation" title="Ganti Orientasi (Auto / Portrait / Landscape)"
+              class="h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-white border border-white/10 flex items-center justify-center gap-0.5 text-[10px] font-bold transition">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V6a2 2 0 012-2h12a2 2 0 012 2v2m-16 8v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+              </svg>
+              <span id="btn-orientation-label" class="truncate">Auto</span>
+            </button>
+            <button type="button" id="btn-toggle-pro" title="Mode Pro SLR (Zoom, EV, Timer, Resolusi, Mic)"
+              class="h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-amber-300 border border-amber-400/35 flex items-center justify-center text-[10px] font-extrabold tracking-wider transition">
+              PRO
+            </button>
+            <button type="button" id="btn-cam-map-picker" title="Pilih Lokasi di Peta"
+              class="h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-white border border-white/10 flex items-center justify-center transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+              </svg>
+            </button>
+            <button type="button" id="btn-switch-camera" title="Ganti Kamera Depan/Belakang"
+              class="h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-white border border-white/10 flex items-center justify-center transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Camera Stage (Unobstructed viewfinder — 100% of stamp overlay visible) -->
         <div id="camera-stage" class="relative flex-1 min-h-0 flex items-center justify-center bg-black overflow-hidden">
           <div id="camera-frame" class="relative w-full h-full overflow-hidden bg-slate-950">
             <!-- Live WebRTC Camera Video -->
@@ -114,8 +193,51 @@
             <canvas id="live-stamp-overlay" class="pointer-events-none absolute inset-0 z-10 w-full h-full"></canvas>
 
             <!-- Timer Countdown Overlay -->
-            <div id="slr-timer-overlay" class="hidden pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-950/30">
+            <div id="slr-timer-overlay" class="hidden pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-950/40">
               <span id="slr-timer-count" class="text-7xl font-extrabold text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.8)]">3</span>
+            </div>
+          </div>
+
+          <!-- Floating Pro / Audio Drawers inside stage bottom (only visible when toggled) -->
+          <div class="pointer-events-none absolute bottom-2 left-2 right-2 z-20 space-y-1.5">
+            <!-- Live Audio Level & Mic Visualizer (Shown in Video Mode) -->
+            <div id="audio-visualizer-wrap" class="pointer-events-auto hidden max-w-md mx-auto bg-slate-950/90 border border-white/15 rounded-xl px-3 py-1.5 flex items-center gap-2.5 shadow-lg">
+              <svg class="w-4 h-4 text-teal-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+              </svg>
+              <canvas id="audio-visualizer-canvas" width="220" height="22" class="flex-1 h-5 rounded bg-slate-900"></canvas>
+              <select id="cam-audio-source" class="max-w-[125px] bg-slate-900 text-white text-[10px] font-semibold px-2 py-1 rounded-lg border border-white/20 outline-none truncate">
+                <option value="default">Mic Default</option>
+              </select>
+            </div>
+
+            <!-- SLR Pro Controls Panel (Collapsible) -->
+            <div id="slr-pro-bar" class="pointer-events-auto hidden max-w-md mx-auto bg-slate-950/95 border border-white/15 rounded-2xl p-3 text-white space-y-2 shadow-xl">
+              <div class="flex items-center justify-between gap-2 text-[11px]">
+                <span class="font-bold text-amber-300 tracking-wide">CAMERA PRO SLR</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" id="btn-pro-timer" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 font-bold border border-white/15">
+                    Timer: <span id="pro-timer-label">Off</span>
+                  </button>
+                  <button type="button" id="btn-pro-res" class="px-2 py-0.5 rounded-lg bg-teal-500/25 hover:bg-teal-500/40 text-teal-200 font-bold border border-teal-400/30">
+                    Res: <span id="pro-res-label">FHD</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Zoom Control -->
+              <div class="flex items-center gap-2 text-[11px]">
+                <span class="w-12 font-semibold text-slate-300 shrink-0">Zoom</span>
+                <input type="range" id="pro-zoom-slider" min="1" max="4" step="0.1" value="1" class="flex-1 accent-teal-400 cursor-pointer" />
+                <span id="pro-zoom-label" class="w-10 text-right font-mono font-bold text-teal-300">1.0x</span>
+              </div>
+
+              <!-- Exposure (EV) Control -->
+              <div class="flex items-center gap-2 text-[11px]">
+                <span class="w-12 font-semibold text-slate-300 shrink-0">EV</span>
+                <input type="range" id="pro-ev-slider" min="-2" max="2" step="0.2" value="0" class="flex-1 accent-amber-400 cursor-pointer" />
+                <span id="pro-ev-label" class="w-10 text-right font-mono font-bold text-amber-300">0.0</span>
+              </div>
             </div>
           </div>
         </div>
@@ -144,140 +266,22 @@
           </div>
         </div>
 
-        <!-- Top Floating HUD -->
-        <div id="camera-top-hud" class="absolute top-0 left-0 right-0 z-20 flex items-center justify-between gap-2 p-2.5 sm:p-3.5 bg-gradient-to-b from-slate-950/80 via-slate-950/40 to-transparent">
-          <div class="flex items-center gap-2 min-w-0">
-            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-tosca-500 to-medblue-500 flex items-center justify-center shadow-md shrink-0">
-              <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-              </svg>
-            </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <p class="text-[11px] font-extrabold text-white tracking-wide leading-none truncate">DULUR KESWA</p>
-                <span id="cam-res-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-teal-500/30 text-teal-200 border border-teal-400/30">FHD • Auto</span>
-              </div>
-              <button type="button" id="btn-cam-refresh-gps" title="Ketuk untuk perbarui GPS" class="mt-1 flex items-center gap-1 text-left">
-                <span id="gps-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-200 border border-white/15 backdrop-blur-sm">
-                  Mencari GPS...
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            <span id="rec-timer-badge" class="hidden items-center gap-1.5 text-[10px] font-extrabold px-2 py-1 rounded-full bg-rose-600 text-white shadow-md animate-pulse">
-              <span class="w-2 h-2 rounded-full bg-white"></span>
-              <span id="rec-timer-text">00:00</span>
-            </span>
-            <button id="btn-install-pwa" type="button" class="hidden text-[10px] font-bold bg-white text-tosca-700 hover:bg-teal-50 px-2 py-1.5 rounded-lg shadow-sm transition">
-              + Install
-            </button>
-            <button type="button" id="btn-toggle-eis" title="Anti-Guncangan (Off / Stabil / Ultra Stabil)"
-              class="h-8 sm:h-9 px-2 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md flex items-center gap-1 text-[10px] font-bold transition">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
-              <span id="btn-eis-label">EIS</span>
-            </button>
-            <button type="button" id="btn-toggle-torch" title="Flash / Lampu Kamera"
-              class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md flex items-center justify-center transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
-            </button>
-            <button type="button" id="btn-toggle-grid" title="Grid SLR (3x3)"
-              class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md flex items-center justify-center transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 9h16M4 15h16M9 4v16M15 4v16" />
-              </svg>
-            </button>
-            <button type="button" id="btn-cycle-orientation" title="Ganti Orientasi (Auto / Portrait / Landscape)"
-              class="h-8 sm:h-9 px-2 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md flex items-center gap-1 text-[10px] font-bold transition">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V6a2 2 0 012-2h12a2 2 0 012 2v2m-16 8v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
-              </svg>
-              <span id="btn-orientation-label">Auto</span>
-            </button>
-            <button type="button" id="btn-toggle-pro" title="Mode Pro SLR (Zoom, EV, Timer, Resolusi, Mic)"
-              class="h-8 sm:h-9 px-2.5 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 text-amber-300 border border-amber-400/35 backdrop-blur-md flex items-center justify-center text-[10px] font-extrabold tracking-wider transition">
-              PRO
-            </button>
-            <button type="button" id="btn-cam-map-picker" title="Pilih Lokasi di Peta"
-              class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md flex items-center justify-center transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-              </svg>
-            </button>
-            <button type="button" id="btn-switch-camera" title="Ganti Kamera Depan/Belakang"
-              class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md flex items-center justify-center transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <!-- Bottom Floating Controls (Audio Meter, Pro Bar, Quick Patient Chip, Mode Switcher & Shutter) -->
-        <div id="camera-bottom-hud" class="absolute bottom-0 left-0 right-0 z-20 p-3 sm:p-4 bg-gradient-to-t from-slate-950/90 via-slate-950/55 to-transparent space-y-2">
-
-          <!-- Live Audio Level & Mic Visualizer (Shown in Video Mode) -->
-          <div id="audio-visualizer-wrap" class="hidden max-w-md mx-auto bg-slate-950/80 backdrop-blur-md border border-white/15 rounded-xl px-3 py-2 flex items-center gap-2.5">
-            <svg class="w-4 h-4 text-teal-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-            </svg>
-            <canvas id="audio-visualizer-canvas" width="220" height="22" class="flex-1 h-5 rounded bg-slate-900/90"></canvas>
-            <select id="cam-audio-source" class="max-w-[125px] bg-slate-900 text-white text-[10px] font-semibold px-2 py-1 rounded-lg border border-white/20 outline-none truncate">
-              <option value="default">Mic Default</option>
-            </select>
-          </div>
-
-          <!-- SLR Pro Controls Panel (Collapsible) -->
-          <div id="slr-pro-bar" class="hidden max-w-md mx-auto bg-slate-950/85 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-white space-y-2.5">
-            <div class="flex items-center justify-between gap-2 text-[11px]">
-              <span class="font-bold text-amber-300 tracking-wide">CAMERA PRO SLR</span>
-              <div class="flex items-center gap-1.5">
-                <button type="button" id="btn-pro-timer" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 font-bold border border-white/15">
-                  Timer: <span id="pro-timer-label">Off</span>
-                </button>
-                <button type="button" id="btn-pro-res" class="px-2 py-0.5 rounded-lg bg-teal-500/25 hover:bg-teal-500/40 text-teal-200 font-bold border border-teal-400/30">
-                  Res: <span id="pro-res-label">FHD</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Zoom Control -->
-            <div class="flex items-center gap-2 text-[11px]">
-              <span class="w-12 font-semibold text-slate-300 shrink-0">Zoom</span>
-              <input type="range" id="pro-zoom-slider" min="1" max="4" step="0.1" value="1" class="flex-1 accent-teal-400 cursor-pointer" />
-              <span id="pro-zoom-label" class="w-10 text-right font-mono font-bold text-teal-300">1.0x</span>
-            </div>
-
-            <!-- Exposure (EV) Control -->
-            <div class="flex items-center gap-2 text-[11px]">
-              <span class="w-12 font-semibold text-slate-300 shrink-0">EV</span>
-              <input type="range" id="pro-ev-slider" min="-2" max="2" step="0.2" value="0" class="flex-1 accent-amber-400 cursor-pointer" />
-              <span id="pro-ev-label" class="w-10 text-right font-mono font-bold text-amber-300">0.0</span>
-            </div>
-          </div>
-
-          <!-- Quick Patient Info Pill -->
-          <div class="flex justify-center">
+        <!-- Bottom Docked Shutter & Mode Controls (Zero overlap with stamp) -->
+        <div id="camera-bottom-hud" class="shrink-0 z-20 bg-slate-950 border-t border-white/10 px-3 pt-2 pb-2.5 space-y-2">
+          <!-- Quick Patient Info Pill + Mode Switcher -->
+          <div class="flex items-center justify-between gap-2 max-w-md mx-auto">
             <button type="button" id="btn-quick-patient-info"
-              class="max-w-full inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/70 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md text-[11px] font-medium transition truncate">
+              class="flex-1 min-w-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white border border-white/15 text-[11px] font-medium transition">
               <span class="w-2 h-2 rounded-full bg-teal-400 shrink-0"></span>
               <span id="cam-quick-info-text" class="truncate">Pasien: Belum diisi • Ketuk untuk isi data</span>
-              <svg class="w-3.5 h-3.5 text-teal-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <svg class="w-3 h-3 text-teal-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
               </svg>
             </button>
-          </div>
 
-          <!-- Mode Switcher: FOTO / VIDEO -->
-          <div class="flex justify-center">
-            <div class="inline-flex bg-slate-900/80 border border-white/15 rounded-full p-0.5 backdrop-blur-md">
-              <button type="button" id="btn-mode-photo" class="px-4 py-1 rounded-full text-[11px] font-extrabold bg-white text-slate-900 transition">FOTO</button>
-              <button type="button" id="btn-mode-video" class="px-4 py-1 rounded-full text-[11px] font-extrabold text-white/80 hover:text-white transition">VIDEO</button>
+            <div class="inline-flex bg-slate-900 border border-white/15 rounded-full p-0.5 shrink-0">
+              <button type="button" id="btn-mode-photo" class="px-3 py-1 rounded-full text-[10px] font-extrabold bg-white text-slate-900 transition">FOTO</button>
+              <button type="button" id="btn-mode-video" class="px-3 py-1 rounded-full text-[10px] font-extrabold text-white/80 hover:text-white transition">VIDEO</button>
             </div>
           </div>
 
@@ -285,7 +289,7 @@
           <div class="flex items-center justify-around max-w-sm mx-auto">
             <!-- Gallery -->
             <button type="button" id="btn-open-gallery" class="flex flex-col items-center gap-1 text-white/90 hover:text-white transition">
-              <span class="w-11 h-11 rounded-2xl bg-slate-900/70 border border-white/20 backdrop-blur-md flex items-center justify-center">
+              <span class="w-10 h-10 rounded-xl bg-slate-900 border border-white/15 flex items-center justify-center">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
@@ -300,7 +304,7 @@
 
             <!-- Stamp Settings -->
             <button type="button" id="btn-open-stamp-settings" class="flex flex-col items-center gap-1 text-white/90 hover:text-white transition">
-              <span class="w-11 h-11 rounded-2xl bg-slate-900/70 border border-white/20 backdrop-blur-md flex items-center justify-center">
+              <span class="w-10 h-10 rounded-xl bg-slate-900 border border-white/15 flex items-center justify-center">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
                 </svg>

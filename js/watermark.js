@@ -728,10 +728,10 @@ const WatermarkManager = (() => {
       ctx.lineWidth = 1;
       ctx.stroke();
     } else {
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 1;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 1.5;
+      ctx.shadowOffsetY = 1.5;
     }
 
     const iconX = x + pad;
@@ -848,15 +848,16 @@ const WatermarkManager = (() => {
     const frameH = cameraFrame && cameraFrame.clientHeight ? cameraFrame.clientHeight : 960;
     const aspect = frameW / Math.max(1, frameH);
 
-    // Keep live overlay crisp at ~1080px on the longest edge while matching exact frame aspect ratio
+    // Keep live overlay crisp at viewfinder size (capped at 720px) for fast mobile rendering; final capture uses full resolution
+    const maxLiveEdge = Math.min(720, Math.max(480, Math.round(Math.max(frameW, frameH) * Math.min(window.devicePixelRatio || 1, 1.5))));
     let targetW;
     let targetH;
     if (aspect >= 1) {
-      targetW = 1080;
-      targetH = Math.max(320, Math.round(1080 / aspect));
+      targetW = maxLiveEdge;
+      targetH = Math.max(240, Math.round(maxLiveEdge / aspect));
     } else {
-      targetH = 1080;
-      targetW = Math.max(320, Math.round(1080 * aspect));
+      targetH = maxLiveEdge;
+      targetW = Math.max(240, Math.round(maxLiveEdge * aspect));
     }
 
     if (liveOverlay.width !== targetW || liveOverlay.height !== targetH) {
@@ -1148,10 +1149,10 @@ const WatermarkManager = (() => {
       ctx.save();
 
       if (isTransparentBox) {
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-        ctx.shadowBlur = 5;
-        ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = 1;
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 1.5;
+        ctx.shadowOffsetY = 1.5;
       }
 
       // 5. Draw Box Background & Header per Template
@@ -2749,6 +2750,7 @@ const WatermarkManager = (() => {
     });
 
     // Compass heading tracking (iOS webkitCompassHeading & Android deviceorientationabsolute)
+    let lastCompassRenderAt = 0;
     const onCompassEvent = (e) => {
       let heading = null;
       if (typeof e.webkitCompassHeading === 'number') {
@@ -2759,9 +2761,11 @@ const WatermarkManager = (() => {
       if (heading !== null && !Number.isNaN(heading)) {
         const prev = compassHeading;
         compassHeading = heading;
-        if (prev === null || Math.abs(prev - heading) >= 5) {
+        const now = Date.now();
+        if ((prev === null || Math.abs(prev - heading) >= 5) && now - lastCompassRenderAt >= 300) {
           const { showCompass } = getElements();
           if (showCompass && showCompass.checked) {
+            lastCompassRenderAt = now;
             renderLiveOverlay();
           }
         }
