@@ -13,6 +13,11 @@ const WatermarkManager = (() => {
 
   let rawImage = null; // Original loaded HTMLImageElement kept in memory for live re-renders
   let customLogoImage = null; // Optional custom logo uploaded by user
+  let galleryImageObjectUrl = null;
+  let galleryVideoObjectUrl = null;
+  let galleryVideoCancelFn = null;
+  let renderWatermarkRafId = null;
+  let savePrefTimer = null;
   let cachedTileKey = null;
   let cachedTileImg = null;
   let tileFailed = false;
@@ -511,34 +516,312 @@ const WatermarkManager = (() => {
 
   function handleFileSelect(file) {
     const { cameraError, previewWrap } = getElements();
-    cameraError.classList.add('hidden');
+    if (cameraError) cameraError.classList.add('hidden');
 
     if (!file) return;
+    if (file.type.startsWith('video/')) {
+      openGalleryVideoEditor(file);
+      return;
+    }
     if (!file.type.startsWith('image/')) {
-      cameraError.textContent = 'File yang dipilih bukan gambar. Mohon pilih foto berformat JPG/PNG.';
-      cameraError.classList.remove('hidden');
+      if (cameraError) {
+        cameraError.textContent = 'File yang dipilih bukan foto atau video. Mohon pilih file JPG/PNG/MP4/WebM.';
+        cameraError.classList.remove('hidden');
+      }
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        rawImage = img;
-        previewWrap.classList.remove('hidden');
-        renderWatermark();
-      };
-      img.onerror = () => {
-        cameraError.textContent = 'Gagal membaca gambar. Silakan coba ambil foto ulang.';
+    // Fast zero-copy image load via ObjectURL (instant even for 20MB+ photos)
+    if (galleryImageObjectUrl) {
+      URL.revokeObjectURL(galleryImageObjectUrl);
+      galleryImageObjectUrl = null;
+    }
+    const objUrl = URL.createObjectURL(file);
+    galleryImageObjectUrl = objUrl;
+
+    const img = new Image();
+    img.onload = () => {
+      rawImage = img;
+      if (previewWrap) previewWrap.classList.remove('hidden');
+      renderWatermark();
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      if (galleryImageObjectUrl === objUrl) galleryImageObjectUrl = null;
+      if (cameraError) {
+        cameraError.textContent = 'Gagal membaca gambar. Silakan coba pilih foto lain.';
         cameraError.classList.remove('hidden');
-      };
-      img.src = e.target.result;
+      }
     };
-    reader.onerror = () => {
-      cameraError.textContent = 'Tidak dapat mengakses file foto. Periksa izin penyimpanan/kamera perangkat.';
-      cameraError.classList.remove('hidden');
+    img.src = objUrl;
+  }
+
+  function renderGalleryVideoOverlay() {
+    const editorWrap = document.getElementById('gallery-video-editor-wrap');
+    const vid = document.getElementById('gallery-editor-video');
+    const overlay = document.getElementById('gallery-editor-overlay');
+    if (!editorWrap || editorWrap.classList.contains('hidden') || !vid || !overlay) return;
+
+    const vw = vid.videoWidth || 720;
+    const vh = vid.videoHeight || 1280;
+    const aspect = vw / Math.max(1, vh);
+    const maxEdge = 720;
+    let targetW;
+    let targetH;
+    if (aspect >= 1) {
+      targetW = maxEdge;
+      targetH = Math.max(240, Math.round(maxEdge / aspect));
+    } else {
+      targetH = maxEdge;
+      targetW = Math.max(240, Math.round(maxEdge * aspect));
+    }
+    if (overlay.width !== targetW || overlay.height !== targetH) {
+      overlay.width = targetW;
+      overlay.height = targetH;
+    }
+    const ctx = overlay.getContext('2d');
+    ctx.clearRect(0, 0, targetW, targetH);
+    drawWatermarkLayer(ctx, targetW, targetH);
+  }
+
+  function openGalleryVideoEditor(file) {
+    const editorWrap = document.getElementById('gallery-video-editor-wrap');
+    const vid = document.getElementById('gallery-editor-video');
+    const progressWrap = document.getElementById('gallery-video-progress-wrap');
+    const btnProcess = document.getElementById('btn-process-gallery-video');
+    const btnCancel = document.getElementById('btn-cancel-gallery-video');
+    const { cameraError } = getElements();
+    if (!editorWrap || !vid) return;
+
+    if (galleryVideoCancelFn) {
+      galleryVideoCancelFn();
+      galleryVideoCancelFn = null;
+    }
+    if (galleryVideoObjectUrl) {
+      URL.revokeObjectURL(galleryVideoObjectUrl);
+      galleryVideoObjectUrl = null;
+    }
+
+    galleryVideoObjectUrl = URL.createObjectURL(file);
+    if (progressWrap) progressWrap.classList.add('hidden');
+    if (btnProcess) {
+      btnProcess.disabled = false;
+      btnProcess.classList.remove('opacity-60', 'hidden');
+    }
+    if (btnCancel) btnCancel.classList.add('hidden');
+
+    vid.onloadedmetadata = () => {
+      renderGalleryVideoOverlay();
     };
-    reader.readAsDataURL(file);
+    vid.onerror = () => {
+      if (cameraError) {
+        cameraError.textContent = 'Format video tidak didukung oleh browser perangkat ini.';
+        cameraError.classList.remove('hidden');
+      }
+      closeGalleryVideoEditor();
+    };
+    vid.src = galleryVideoObjectUrl;
+    editorWrap.classList.remove('hidden');
+  }
+
+  function closeGalleryVideoEditor() {
+    if (galleryVideoCancelFn) {
+      galleryVideoCancelFn();
+      galleryVideoCancelFn = null;
+    }
+    const editorWrap = document.getElementById('gallery-video-editor-wrap');
+    const vid = document.getElementById('gallery-editor-video');
+    if (vid) {
+      vid.pause();
+      vid.removeAttribute('src');
+      vid.load();
+    }
+    if (galleryVideoObjectUrl) {
+      URL.revokeObjectURL(galleryVideoObjectUrl);
+      galleryVideoObjectUrl = null;
+    }
+    if (editorWrap) editorWrap.classList.add('hidden');
+    const inputGal = document.getElementById('input-gallery');
+    if (inputGal) inputGal.value = '';
+  }
+
+  function processGalleryVideoStamp() {
+    const vid = document.getElementById('gallery-editor-video');
+    const progressWrap = document.getElementById('gallery-video-progress-wrap');
+    const progressBar = document.getElementById('gallery-video-progress-bar');
+    const progressText = document.getElementById('gallery-video-progress-text');
+    const btnProcess = document.getElementById('btn-process-gallery-video');
+    const btnCancel = document.getElementById('btn-cancel-gallery-video');
+    const videoPreviewWrap = document.getElementById('video-preview-wrap');
+    const { cameraError } = getElements();
+    if (!vid || !vid.videoWidth || !vid.videoHeight) return;
+
+    const vw = vid.videoWidth;
+    const vh = vid.videoHeight;
+    const profile = getResolutionProfile();
+    const maxEdge = Math.min(profile.width, 1280);
+    let outW = vw;
+    let outH = vh;
+    if (Math.max(outW, outH) > maxEdge) {
+      const ratio = maxEdge / Math.max(outW, outH);
+      outW = Math.round(outW * ratio);
+      outH = Math.round(outH * ratio);
+    }
+    outW = outW % 2 === 0 ? outW : outW - 1;
+    outH = outH % 2 === 0 ? outH : outH - 1;
+
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = outW;
+    outCanvas.height = outH;
+    const outCtx = outCanvas.getContext('2d', { alpha: false });
+
+    // Pre-render stamp once into offscreen cache for ultra-fast GPU blit per frame
+    const stampCache = document.createElement('canvas');
+    stampCache.width = outW;
+    stampCache.height = outH;
+    const stampCacheCtx = stampCache.getContext('2d');
+    drawWatermarkLayer(stampCacheCtx, outW, outH);
+
+    const canvasStream = outCanvas.captureStream(30);
+    const tracks = [...canvasStream.getVideoTracks()];
+
+    // Preserve original video audio track if supported
+    let audioCtx = null;
+    try {
+      const vStream = vid.captureStream ? vid.captureStream() : (vid.mozCaptureStream ? vid.mozCaptureStream() : null);
+      if (vStream) {
+        vStream.getAudioTracks().forEach((t) => tracks.push(t));
+      }
+    } catch (_) {
+      // Fallback: silent video if browser blocks media captureStream audio
+    }
+
+    const mimeCandidates = [
+      'video/webm;codecs=h264,opus',
+      'video/mp4',
+      'video/webm;codecs=vp8,opus',
+      'video/webm'
+    ];
+    let selectedMime = '';
+    for (const mime of mimeCandidates) {
+      if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime)) {
+        selectedMime = mime;
+        break;
+      }
+    }
+    recordedExt = selectedMime.includes('mp4') ? 'mp4' : 'webm';
+
+    let recorder;
+    try {
+      const combined = new MediaStream(tracks);
+      recorder = selectedMime
+        ? new MediaRecorder(combined, { mimeType: selectedMime, videoBitsPerSecond: 3500000 })
+        : new MediaRecorder(combined);
+    } catch (err) {
+      if (cameraError) {
+        cameraError.textContent = `Gagal memproses video: ${err.message}`;
+        cameraError.classList.remove('hidden');
+      }
+      return;
+    }
+
+    let cancelled = false;
+    let rafId = null;
+    let vfcId = null;
+    const chunks = [];
+
+    if (progressWrap) progressWrap.classList.remove('hidden');
+    if (progressBar) progressBar.style.width = '0%';
+    if (progressText) progressText.textContent = '0%';
+    if (btnProcess) {
+      btnProcess.disabled = true;
+      btnProcess.classList.add('opacity-60');
+    }
+    if (btnCancel) btnCancel.classList.remove('hidden');
+
+    const cleanup = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (vfcId && vid.cancelVideoFrameCallback) {
+        try { vid.cancelVideoFrameCallback(vfcId); } catch (_) {}
+      }
+      vid.onended = null;
+      vid.ontimeupdate = null;
+      if (audioCtx) {
+        try { audioCtx.close(); } catch (_) {}
+      }
+      if (progressWrap) progressWrap.classList.add('hidden');
+      if (btnProcess) {
+        btnProcess.disabled = false;
+        btnProcess.classList.remove('opacity-60');
+      }
+      if (btnCancel) btnCancel.classList.add('hidden');
+    };
+
+    galleryVideoCancelFn = () => {
+      cancelled = true;
+      vid.pause();
+      if (recorder && recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch (_) {}
+      }
+      cleanup();
+    };
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+
+    recorder.onstop = () => {
+      cleanup();
+      galleryVideoCancelFn = null;
+      if (cancelled) return;
+      const blob = new Blob(chunks, { type: selectedMime || 'video/webm' });
+      if (recordedBlobUrl) URL.revokeObjectURL(recordedBlobUrl);
+      recordedBlobUrl = URL.createObjectURL(blob);
+      const player = document.getElementById('recorded-video-player');
+      if (player) player.src = recordedBlobUrl;
+      closeGalleryVideoEditor();
+      if (videoPreviewWrap) videoPreviewWrap.classList.remove('hidden');
+    };
+
+    const drawFrame = () => {
+      if (cancelled || vid.paused || vid.ended) return;
+      outCtx.drawImage(vid, 0, 0, outW, outH);
+      outCtx.drawImage(stampCache, 0, 0);
+      if (vid.requestVideoFrameCallback) {
+        vfcId = vid.requestVideoFrameCallback(drawFrame);
+      } else {
+        rafId = requestAnimationFrame(drawFrame);
+      }
+    };
+
+    vid.ontimeupdate = () => {
+      if (!vid.duration || cancelled) return;
+      const pct = Math.min(100, Math.round((vid.currentTime / vid.duration) * 100));
+      if (progressBar) progressBar.style.width = `${pct}%`;
+      if (progressText) progressText.textContent = `${pct}%`;
+    };
+
+    vid.onended = () => {
+      if (progressBar) progressBar.style.width = '100%';
+      if (progressText) progressText.textContent = '100%';
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.stop();
+      }
+    };
+
+    vid.pause();
+    vid.currentTime = 0;
+    vid.muted = false;
+    recorder.start(400);
+    vid.play().then(() => {
+      drawFrame();
+    }).catch((err) => {
+      if (galleryVideoCancelFn) galleryVideoCancelFn();
+      if (cameraError) {
+        cameraError.textContent = `Tidak dapat memutar video untuk diproses: ${err.message}`;
+        cameraError.classList.remove('hidden');
+      }
+    });
   }
 
   function handleCustomLogoSelect(file) {
@@ -872,6 +1155,7 @@ const WatermarkManager = (() => {
 
   function renderWatermark() {
     renderLiveOverlay();
+    renderGalleryVideoOverlay();
     if (!rawImage) return;
     const el = getElements();
     const { canvas } = el;
@@ -2245,8 +2529,28 @@ const WatermarkManager = (() => {
     }, 1000);
   }
 
+  function scheduleRenderWatermark() {
+    if (renderWatermarkRafId) return;
+    renderWatermarkRafId = requestAnimationFrame(() => {
+      renderWatermarkRafId = null;
+      renderWatermark();
+    });
+  }
+
+  function scheduleSavePreferences() {
+    if (savePrefTimer) clearTimeout(savePrefTimer);
+    savePrefTimer = setTimeout(() => {
+      savePrefTimer = null;
+      savePreferences();
+    }, 250);
+  }
+
   function clearPhoto() {
     rawImage = null;
+    if (galleryImageObjectUrl) {
+      URL.revokeObjectURL(galleryImageObjectUrl);
+      galleryImageObjectUrl = null;
+    }
     const { canvas, previewWrap, cameraError } = getElements();
     if (canvas) {
       const ctx = canvas.getContext('2d');
@@ -2518,10 +2822,21 @@ const WatermarkManager = (() => {
     const stampModal = document.getElementById('stamp-settings-modal');
     const openStamp = () => stampModal && stampModal.classList.remove('hidden');
     const closeStamp = () => stampModal && stampModal.classList.add('hidden');
-    ['btn-open-stamp-settings', 'btn-preview-stamp-settings', 'btn-form-stamp-settings'].forEach((id) => {
+    ['btn-open-stamp-settings', 'btn-preview-stamp-settings', 'btn-form-stamp-settings', 'btn-gallery-video-stamp-settings'].forEach((id) => {
       const btn = document.getElementById(id);
       if (btn) btn.addEventListener('click', openStamp);
     });
+
+    const btnCloseGalVid = document.getElementById('btn-close-gallery-video');
+    const btnProcessGalVid = document.getElementById('btn-process-gallery-video');
+    const btnCancelGalVid = document.getElementById('btn-cancel-gallery-video');
+    if (btnCloseGalVid) btnCloseGalVid.addEventListener('click', closeGalleryVideoEditor);
+    if (btnProcessGalVid) btnProcessGalVid.addEventListener('click', processGalleryVideoStamp);
+    if (btnCancelGalVid) {
+      btnCancelGalVid.addEventListener('click', () => {
+        if (galleryVideoCancelFn) galleryVideoCancelFn();
+      });
+    }
     ['btn-close-stamp-settings', 'btn-done-stamp-settings'].forEach((id) => {
       const btn = document.getElementById(id);
       if (btn) btn.addEventListener('click', closeStamp);
@@ -2812,11 +3127,11 @@ const WatermarkManager = (() => {
       const el = document.getElementById(id);
       if (el) {
         el.addEventListener('input', () => {
-          renderWatermark();
-          savePreferences();
+          scheduleRenderWatermark();
+          scheduleSavePreferences();
         });
         el.addEventListener('change', () => {
-          renderWatermark();
+          scheduleRenderWatermark();
           savePreferences();
         });
       }

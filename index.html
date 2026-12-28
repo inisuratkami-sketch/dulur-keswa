@@ -314,6 +314,58 @@
           </div>
         </div>
 
+        <!-- Gallery Video Stamp Editor Overlay (Instant live overlay preview + fast export) -->
+        <div id="gallery-video-editor-wrap" class="hidden absolute inset-0 z-30 bg-slate-950 flex flex-col">
+          <div class="flex items-center justify-between px-4 py-3 bg-slate-900 border-b border-white/10">
+            <span class="text-xs font-bold text-teal-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-teal-400"></span>
+              Edit Stamp Video Galeri
+            </span>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btn-gallery-video-stamp-settings"
+                class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white/10 text-white hover:bg-white/20 transition">
+                Edit Stamp
+              </button>
+              <button type="button" id="btn-close-gallery-video"
+                class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 transition">
+                Tutup
+              </button>
+            </div>
+          </div>
+
+          <div class="flex-1 min-h-0 flex flex-col items-center justify-center p-3 gap-3 overflow-auto">
+            <div id="gallery-editor-stage" class="relative inline-flex items-center justify-center max-w-full max-h-full">
+              <video id="gallery-editor-video" controls playsinline class="max-w-full max-h-[62dvh] rounded-xl shadow-2xl border border-white/10 bg-black"></video>
+              <canvas id="gallery-editor-overlay" class="pointer-events-none absolute inset-0 w-full h-full rounded-xl"></canvas>
+            </div>
+
+            <!-- Progress bar during export -->
+            <div id="gallery-video-progress-wrap" class="hidden w-full max-w-md bg-slate-900 border border-white/10 rounded-xl p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] font-bold text-teal-300">
+                <span>Memproses Stamp Video...</span>
+                <span id="gallery-video-progress-text">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div id="gallery-video-progress-bar" class="h-full bg-gradient-to-r from-tosca-500 to-medblue-500 transition-all duration-150" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 sm:p-4 bg-slate-900 border-t border-white/10 flex items-center gap-2.5">
+            <button type="button" id="btn-cancel-gallery-video"
+              class="hidden py-3 px-4 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold text-xs sm:text-sm transition">
+              Batal
+            </button>
+            <button type="button" id="btn-process-gallery-video"
+              class="flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-tosca-500 to-medblue-500 text-white font-bold text-xs sm:text-sm shadow-lg hover:opacity-95 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              Terapkan Stamp &amp; Proses Video
+            </button>
+          </div>
+        </div>
+
         <!-- Recorded Video Preview Overlay -->
         <div id="video-preview-wrap" class="hidden absolute inset-0 z-30 bg-slate-950 flex flex-col">
           <div class="flex items-center justify-between px-4 py-3 bg-slate-900/90 border-b border-white/10">
@@ -386,7 +438,7 @@
 
       <!-- Hidden File Inputs (Shared by Camera Fallback, Gallery & Form) -->
       <input type="file" id="input-camera" accept="image/*" capture="environment" class="hidden" />
-      <input type="file" id="input-gallery" accept="image/*" class="hidden" />
+      <input type="file" id="input-gallery" accept="image/*,video/*" class="hidden" />
 
       <!-- ==================== TAB 2: FORM INPUT KUNJUNGAN ==================== -->
       <section id="tab-panel-input" class="tab-panel hidden flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
